@@ -46,6 +46,7 @@ import { readStoredExperience } from "@/lib/experience";
 import { SectionCard, MicroLabel, StatusPill, EmptyState } from "./ui";
 import { SameCarAgreements } from "./SameCarAgreements";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
+import { KeysTrackerPills } from "./KeysTrackerPills";
 import { Row, TwoCol, Text, Area, NumberField, DateInput, Choice } from "./VehicleProfileFields";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { VehicleEditDrawer } from "./VehicleEditDrawer";
@@ -234,6 +235,7 @@ export function VehicleProfile({
                       {p?.unitLabel ?? "Vehicle"}
                     </h2>
                     {v.status && <VehicleStatusBadge status={String(v.status)} />}
+                    {p ? <KeysTrackerPills v={v} /> : null}
                     {!p?.isActive && (
                       <span className="text-[11px] text-[#9A9AA3]">Out of fleet</span>
                     )}

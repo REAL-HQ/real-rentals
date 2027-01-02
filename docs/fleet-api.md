@@ -40,7 +40,7 @@ Base: `https://drivereal.com/api/public/fleet/`
 | `refund-reservation` | refund a paid Reservation Fee for one of the six refundable reasons (idempotent; one per fee) | [reservation-fee-refunds.md](reservation-fee-refunds.md) |
 | `reservation-fee-link` | get the $50 Reservation Fee Checkout link for a signed applicant (reuses the open one; sends nothing) | [fleet-reservation-fee-link.md](fleet-reservation-fee-link.md) |
 | `custom-payment-link` | create a Stripe Payment Link for selected open rent / late-fee / fee rows on a rental (negotiated amount allowed; sends nothing) | [fleet-custom-payment-link.md](fleet-custom-payment-link.md) |
-| `charge-card` | charge a renter's saved card once now (off-session), for rent, a late fee, a toll/ticket or another fee; idempotency key required; $1,000 per call; a decline is never retried and sends the renter nothing (switch, Off) | [fleet-charge-card.md](fleet-charge-card.md) |
+| `charge-card` | charge a renter's saved card once now (off-session), for rent, a late fee, a toll/ticket or another fee; idempotency key required; no per-call maximum; a decline is never retried and sends the renter nothing (switch, Off) | [fleet-charge-card.md](fleet-charge-card.md) |
 | `mark-paid` | mark an open rent/fee row paid (method, amount, reference/note); idempotent; audited | below |
 | `credits` | apply a non-cash credit to a renter's ledger and sync the Stripe invoice; idempotent; audited | below |
 | `fee-log` | log a toll/ticket/damage/recovery/other fee with pass-through principal vs our fee; idempotent; audited | below |

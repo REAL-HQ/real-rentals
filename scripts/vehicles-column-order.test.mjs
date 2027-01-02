@@ -11,7 +11,7 @@ assert.ok(head > -1 && headAvail > -1, "both headers exist");
 assert.ok(head < headAvail, "Readiness header comes before Availability");
 assert.match(src, /<td[^>]*><ReadinessPill v=\{v\} menu=\{listingMenu\(v\)\} \/><\/td>\s*<td[^>]*><Availability v=\{v\} menu=\{listingMenu\(v\)\} \/><\/td>/, "cells follow the header order");
 assert.match(src, /data-vehicle-status-row[^>]*><ReadinessPill v=\{v\} menu=\{listingMenu\(v\)\} \/><Availability v=\{v\} menu=\{listingMenu\(v\)\} \/>(?:(?!<\/div>).)*<\/div>/, "Cards row uses the same order");
-assert.deepEqual(labels, ["Vehicle", "Year", "Color", "Type", "Readiness", "Availability", "Weekly Rate"], "identity lives in the Vehicle cell; Year sits right before Color, then Type, Readiness, Availability and Weekly Rate follow");
+assert.deepEqual(labels, ["Vehicle", "Year", "Color", "Type", "Readiness", "Availability", "Keys & Tracker", "Weekly Rate"], "identity lives in the Vehicle cell; Year sits right before Color, then Type, Readiness, Availability, Keys & Tracker (Dolmar t1540u) and Weekly Rate follow");
 assert.doesNotMatch(src, /Photo<\/th>|label="Photo"/, "Photo is folded into the Vehicle cell");
 assert.doesNotMatch(src, /label="Plate"/, "Plate is folded into the Vehicle cell");
 assert.doesNotMatch(src, /label="VIN"/, "VIN last 6 is folded into the Vehicle cell");

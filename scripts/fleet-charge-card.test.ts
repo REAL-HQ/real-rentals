@@ -8,7 +8,7 @@ process.env.SUPABASE_URL ??= "http://127.0.0.1:9";
 process.env.SUPABASE_PUBLISHABLE_KEY ??= "dummy";
 process.env.SUPABASE_SERVICE_ROLE_KEY ??= "dummy";
 import { describe, expect, test } from "bun:test";
-import { handleFleetChargeCard, FLEET_CHARGE_MAX_DOLLARS } from "../src/lib/fleet-charge-card.server.ts";
+import { handleFleetChargeCard } from "../src/lib/fleet-charge-card.server.ts";
 import { postVerifiedPaymentWebhook as realPost } from "../src/routes/api/public/payments/webhook.ts";
 import { emailCalls, withNoEmail } from "./test-email-senders";
 import { AUTOMATIONS } from "../src/lib/automation-catalog.ts";
@@ -109,10 +109,10 @@ describe("auth", () => {
     expect(stripe.calls.length).toBe(0);
   });
 
-  test("idempotency_key, type, amount and description are required; the per-call limit holds", async () => {
+  test("idempotency_key, type, amount and description are required; the $0.50 minimum holds", async () => {
     const db = seed(); const stripe = fakeStripe();
     const { d } = deps(db, stripe);
-    for (const b of [feeBody({ idempotency_key: undefined }), feeBody({ type: "bribe" }), feeBody({ amount: 0.1 }), feeBody({ description: "" }), feeBody({ amount: FLEET_CHARGE_MAX_DOLLARS + 0.01 })]) {
+    for (const b of [feeBody({ idempotency_key: undefined }), feeBody({ type: "bribe" }), feeBody({ amount: 0.1 }), feeBody({ description: "" })]) {
       expect((await handleFleetChargeCard(req(b), d)).status).toBe(400);
     }
     expect((await handleFleetChargeCard(req(feeBody({ type: "toll", amount: 10 })), d)).status).toBe(400); // our_fee required on a new toll
@@ -185,6 +185,33 @@ describe("charging", () => {
     const paidAgain = await handleFleetChargeCard(req({ payment_id: OPEN_TOLL, type: "toll", amount: 66.47, description: "again", idempotency_key: "k-again" }), d);
     expect((await paidAgain.json()).status).toBe("already_paid");
     expect(stripe.calls.length).toBe(1);
+  });
+
+  test("no per-call cap: a collection over $1,000 is charged once for the full amount", async () => {
+    const db = seed(); const stripe = fakeStripe();
+    const { d, audits } = deps(db, stripe);
+    const res = await handleFleetChargeCard(req(feeBody({ type: "damage", amount: 2450.75, description: "Collections balance", idempotency_key: "k-big" })), d);
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body).toMatchObject({ ok: true, status: "paid", amount: 2450.75 });
+    expect(stripe.calls.length).toBe(1);
+    expect(stripe.calls[0].params.amount).toBe(245075);
+    expect(audits.at(-1)).toMatchObject({ action: "payment.card_charge_fleet" });
+    // A repeat of the same key still never charges twice.
+    const again = await handleFleetChargeCard(req(feeBody({ type: "damage", amount: 2450.75, description: "Collections balance", idempotency_key: "k-big" })), d);
+    expect((await again.json()).duplicate).toBe(true);
+    expect(stripe.calls.length).toBe(1);
+  });
+
+  test("no per-call cap on a new toll: pass-through plus our fee over $1,000 is charged in full", async () => {
+    const db = seed(); const stripe = fakeStripe();
+    const res = await handleFleetChargeCard(req({ rental_id: RENTAL, type: "toll", amount: 1200, our_fee: 35, description: "Toll balance", reference: "FDOT-BIG", idempotency_key: "k-toll-big" }), deps(db, stripe).d);
+    const body = await res.json();
+    expect(res.status).toBe(200);
+    expect(body.amount).toBe(1235);
+    expect(stripe.calls.length).toBe(1);
+    expect(stripe.calls[0].params.amount).toBe(123500);
+    expect(db.state.toll_charges[0]).toMatchObject({ amount: 1200, admin_fee: 35 });
   });
 
   test("a new toll keeps pass-through and our fee apart: Payments bills the full amount", async () => {
