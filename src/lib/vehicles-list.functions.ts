@@ -193,7 +193,7 @@ export const listVehicles = createServerFn({ method: "POST" })
       ]);
       if (error || carsError) return null;
       const installedInFleet = ((fleetCars ?? []) as Array<Record<string, unknown>>).filter((r) => !r.archived_at && !["archived", "retired", "sold", "totaled"].includes(String(r.status ?? "")) && hasTracker(r as KeysTrackerFacts)).length;
-      return spareGpsTrackers((lines ?? []) as GpsFixedLine[], installedInFleet);
+      return spareGpsTrackers((lines ?? []) as unknown as GpsFixedLine[], installedInFleet);
     })();
 
     // Selecting Unlisted or Retired from the normal view has to bring those
