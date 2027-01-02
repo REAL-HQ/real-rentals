@@ -36,6 +36,8 @@ export type VehicleListRow = {
   gps_serial?: string | null;
   gps_imei?: string | null;
   gps_status?: string | null;
+  /** vehicles.key_count: keys on record, null when not entered. */
+  key_count?: number | null;
   vin: string | null;
   status: string | null;
   archived_at?: string | null;
@@ -72,7 +74,13 @@ export type VehicleListRow = {
  */
 export const READINESS_BANDS = ["listed", "listing_ready", "unlisted", "retired", "rental_ready", "not_ready"] as const;
 export type ReadinessBand = (typeof READINESS_BANDS)[number];
-export const READINESS_FILTERS = ["all", ...READINESS_BANDS] as const;
+/**
+ * Keys and tracker check (Dolmar t1540u): not a readiness band, so it never
+ * counts in the Fleet Readiness chips or changes a band. A separate filter
+ * value on the same `ready` URL key: cars with no tracker or fewer than 2 keys.
+ */
+export const KEYS_TRACKER_FILTER = "keys_tracker";
+export const READINESS_FILTERS = ["all", ...READINESS_BANDS, KEYS_TRACKER_FILTER] as const;
 
 export const READINESS_LABEL: Record<ReadinessBand, string> = {
   listed: "Listed",
@@ -218,6 +226,8 @@ export type VehicleListResult = {
    * paged, which is the opposite of a fleet-wide indicator.
    */
   readinessCounts: ReadinessCounts;
+  /** Working-fleet cars in scope with no tracker or fewer than 2 keys. */
+  keysTrackerNotReady?: number;
   /** True when the fleet is larger than one readiness sweep can cover. */
   readinessPartial?: boolean;
 };

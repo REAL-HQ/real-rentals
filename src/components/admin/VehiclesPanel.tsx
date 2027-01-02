@@ -8,12 +8,14 @@ import { useServerFn } from "@tanstack/react-start";
 import { listVehicles } from "@/lib/vehicles-list.functions";
 import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
 import { vehicleCardLines } from "@/lib/vehicle-card-stats";
-import { trackerInstalled } from "@/lib/fixed-costs";
+import { KeysTrackerPills } from "./KeysTrackerPills";
+import { keysTrackerCheck } from "@/lib/vehicle-keys-tracker";
 import {
   availabilityLabel,
   vehicleListDisplayStatus,
   vehicleRowNumber,
   isReadinessFilter,
+  KEYS_TRACKER_FILTER,
   READINESS_BANDS,
   READINESS_HINT,
   READINESS_LABEL,
@@ -478,6 +480,8 @@ function FleetVehicles({
     readiness: { kind: "status", get: (v) => READINESS_LABEL[v.readiness] },
     availability: { kind: "status", get: (v) => availabilityLabel(v) },
     rate: { kind: "number", get: (v) => v.weekly_rate, firstDir: "desc" },
+    // Missing both first, then one missing, then ready.
+    keys: { kind: "number", get: (v) => { const c = keysTrackerCheck(v); return (c.tracker ? 1 : 0) + (c.keysOk ? 1 : 0); } },
   });
   const total = result?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / VEHICLE_LIST_PAGE_SIZE));
@@ -632,7 +636,8 @@ function FleetVehicles({
                   ))}
                 </dl>
               ) : null}
-              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={listingMenu(v)} />{trackerInstalled(v) ? null : <span className="rounded-full bg-[#F0F0F2] px-2 py-0.5 text-[11px] font-medium text-[#55555E]">No GPS</span>}</div>
+              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={listingMenu(v)} /></div>
+              <KeysTrackerPills v={v} className="mt-1.5" />
               {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
               <div className="mt-3 flex items-center justify-end gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
                 <VehicleListingActions
@@ -830,6 +835,23 @@ function FleetVehicles({
                   </button>
                 );
               })}
+              {/* Keys and tracker (Dolmar t1540u): not a readiness band, so it sits apart. */}
+              <span className="h-4 w-px bg-[#EDEDF0]" aria-hidden />
+              <button
+                onClick={() => setList({ ready: readyFilter === KEYS_TRACKER_FILTER ? "all" : KEYS_TRACKER_FILTER })}
+                aria-pressed={readyFilter === KEYS_TRACKER_FILTER}
+                data-band={KEYS_TRACKER_FILTER}
+                data-count={result.keysTrackerNotReady ?? 0}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border bg-white px-2.5 py-1 text-xs transition-colors ${
+                  readyFilter === KEYS_TRACKER_FILTER
+                    ? "border-[#D03020] font-medium text-[#111114]"
+                    : "border-[#EDEDF0] text-muted-foreground hover:text-foreground"
+                }`}
+              >
+                <span className="h-1.5 w-1.5 rounded-full bg-destructive" />
+                Not Ready
+                <span className="font-medium text-foreground">{result.keysTrackerNotReady ?? 0}</span>
+              </button>
               {readyFilter !== "all" && (
                 <button
                   onClick={() => setList({ ready: "all" })}
@@ -872,6 +894,7 @@ function FleetVehicles({
                 <SortableColumnHeader label="Type" className="px-3 py-2 font-medium" {...sortedVehicles.header("type")} />
                 <SortableColumnHeader label="Readiness" className="px-3 py-2 font-medium" {...sortedVehicles.header("readiness")} />
                 <SortableColumnHeader label="Availability" className="px-3 py-2 font-medium" {...sortedVehicles.header("availability")} />
+                <SortableColumnHeader label="Keys & Tracker" className="px-3 py-2 font-medium" {...sortedVehicles.header("keys")} />
                 <SortableColumnHeader label="Weekly Rate" className="px-3 py-2 font-medium" {...sortedVehicles.header("rate")} />
                 <th className="w-28 px-2 py-2 font-medium text-right" aria-label="Actions"><span className="sr-only">Actions</span></th>
               </tr>
@@ -897,6 +920,7 @@ function FleetVehicles({
                   <td className="px-3 py-2 align-middle whitespace-nowrap">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap"><Availability v={v} menu={listingMenu(v)} /></td>
+                  <td className="px-3 py-2 align-middle whitespace-nowrap" data-keys-tracker-cell><KeysTrackerPills v={v} /></td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap"><Rate v={v} /></td>
                   <td className="px-2 py-2 align-middle whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
                     <VehicleListingActions
@@ -936,7 +960,9 @@ function FleetVehicles({
           icon={<Car className="w-6 h-6" strokeWidth={1.75} />}
           title={topSearch ? `No Vehicles Match “${topSearch}”` : "No Matching Vehicles"}
           hint={
-            readyFilter !== "all"
+            readyFilter === KEYS_TRACKER_FILTER
+              ? "Every vehicle in this view has a tracker and 2 keys."
+              : readyFilter !== "all"
               ? `No vehicle in this view is ${READINESS_LABEL[readyFilter]}. ${READINESS_HINT[readyFilter]}`
               : topSearch
                 ? `The top search “${topSearch}” is also applied here. Clear it to see every vehicle.`
