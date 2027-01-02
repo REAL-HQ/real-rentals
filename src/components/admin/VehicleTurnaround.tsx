@@ -49,6 +49,7 @@ function VehicleTurnaroundLive() {
     service: { kind: "text", get: (row) => row.openService.map((item) => item.item).join(", ") },
     registration: { kind: "status", get: (row) => row.registration.value },
     insurance: { kind: "status", get: (row) => row.insurance.value },
+    prep: { kind: "number", get: (row) => row.prep?.done ?? -1 },
   });
 
   if (error) return <p className="text-[13px] text-[#D03020]">{error}</p>;
@@ -91,6 +92,7 @@ function VehicleTurnaroundLive() {
                 <SortableColumnHeader label="Open Service" className="px-3 py-2 font-medium" {...sorted.header("service")} />
                 <SortableColumnHeader label="Registration" className="px-3 py-2 font-medium" {...sorted.header("registration")} />
                 <SortableColumnHeader label="Insurance" className="px-3 py-2 font-medium" {...sorted.header("insurance")} />
+                <SortableColumnHeader label="Prep" className="px-3 py-2 font-medium" {...sorted.header("prep")} />
               </tr>
             </thead>
             <tbody>
@@ -121,6 +123,9 @@ function VehicleTurnaroundLive() {
                   </td>
                   <td className="px-3 py-2">
                     <Flag flag={row.insurance} />
+                  </td>
+                  <td className="px-3 py-2 whitespace-nowrap" title={row.prep?.missing.join(", ")}>
+                    {row.prep ? <span className={row.prep.done === row.prep.total ? "text-[#15803D]" : "text-[#A16207]"}>{row.prep.done} of {row.prep.total}</span> : ""}
                   </td>
                 </tr>
               ))}

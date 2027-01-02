@@ -87,7 +87,7 @@ export const getVehicleTurnaround = createServerFn({ method: "POST" })
     const services: TurnaroundService[] = servicesQ.data ?? [];
     const over = (count: number | null, rows: number) => (count ?? rows) > TURNAROUND_FETCH_LIMIT;
 
-    return buildVehicleTurnaround({
+    const board = buildVehicleTurnaround({
       today,
       vehicles,
       rentals,
@@ -99,4 +99,26 @@ export const getVehicleTurnaround = createServerFn({ method: "POST" })
       pickupsTruncated: over(pickupsQ.count, pickups.length),
       servicesTruncated: over(servicesQ.count, services.length),
     });
+    await attachPrep(supabaseAdmin, board, today);
+    return board;
   });
+
+/** Prep Checklist count per row (warning only). Never fails the board: on any error the column reads blank. */
+async function attachPrep(admin: any, board: VehicleTurnaroundBoard, today: string) {
+  try {
+    const ids = board.rows.map((r) => r.vehicleId);
+    if (!ids.length) return;
+    const { PREP_VEHICLE_COLUMNS, buildPrepChecklist } = await import("@/lib/vehicle-prep");
+    const { loadPrepTicks } = await import("@/lib/vehicle-prep.server");
+    const [{ data }, ticks] = await Promise.all([admin.from("vehicles").select(PREP_VEHICLE_COLUMNS).in("id", ids), loadPrepTicks(admin, ids)]);
+    const now = new Date();
+    for (const row of board.rows) {
+      const v = ((data ?? []) as any[]).find((x) => x.id === row.vehicleId);
+      if (!v) continue;
+      const c = buildPrepChecklist(v, ticks.ticks.filter((t) => t.vehicle_id === row.vehicleId), { today, now, since: row.lastRentalEnd });
+      row.prep = { done: c.done, total: c.total, missing: c.items.filter((i) => i.state === "missing").map((i) => i.label) };
+    }
+  } catch {
+    // Warning only: the board still loads without the Prep column.
+  }
+}
