@@ -15,7 +15,7 @@ describe("accountingViewReadsPnl", () => {
     expect(accountingViewReadsPnl("payments", false)).toBe(true);
   });
   test("Performance, Pricing and ROI never read it", () => {
-    for (const view of ["performance", "pricing", "vehicle_roi"] as const) expect(accountingViewReadsPnl(view, false)).toBe(false);
+    for (const view of ["performance", "pricing", "vehicle_roi", "tax"] as const) expect(accountingViewReadsPnl(view, false)).toBe(false);
   });
 });
 

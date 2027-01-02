@@ -263,8 +263,8 @@ describe("ROI keeps purchase and onboarding costs", () => {
   });
 
   test("ROI sits in the Earnings tab bar", () => {
-    expect(accountingViewsFor("owner").map((view) => view.label)).toEqual(["Overview", "Payments", "Expenses", "ROI", "Performance", "Pricing"]);
-    expect(accountingViewsFor("manager").map((view) => view.id)).toEqual(["overview", "payments", "expenses", "vehicle_roi", "performance"]);
+    expect(accountingViewsFor("owner").map((view) => view.label)).toEqual(["Overview", "Payments", "Expenses", "ROI", "Tax", "Performance", "Pricing"]);
+    expect(accountingViewsFor("manager").map((view) => view.id)).toEqual(["overview", "payments", "expenses", "vehicle_roi", "tax", "performance"]);
     const panel = readFileSync(new URL("../src/components/admin/accounting/VehicleRoiPanel.tsx", import.meta.url), "utf8");
     expect(panel).toContain('title="Total Invested"');
     expect(panel).toContain('title="Lifetime Revenue"');

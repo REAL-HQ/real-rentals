@@ -18325,6 +18325,8 @@ export type Database = {
       vehicles: {
         Row: {
           purchase_odometer: number | null
+          depreciation_method: string | null
+          in_service_on: string | null
           available_from: string | null
           archive_reason: string | null
           archived_at: string | null
@@ -18406,6 +18408,8 @@ export type Database = {
         ComputedFields: never
         Insert: {
           purchase_odometer?: number | null
+          depreciation_method?: string | null
+          in_service_on?: string | null
           available_from?: string | null
           archive_reason?: string | null
           archived_at?: string | null
@@ -18486,6 +18490,8 @@ export type Database = {
         }
         Update: {
           purchase_odometer?: number | null
+          depreciation_method?: string | null
+          in_service_on?: string | null
           available_from?: string | null
           archive_reason?: string | null
           archived_at?: string | null

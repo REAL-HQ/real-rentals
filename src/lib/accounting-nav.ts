@@ -21,6 +21,8 @@ export const ACCOUNTING_VIEWS = [
   { id: "expenses", label: "Expenses" },
   // ROI (Dolmar, Dec 23 2026): all-in invested cost against lifetime operating earnings.
   { id: "vehicle_roi", label: "ROI" },
+  // Tax (Dolmar t1546u, Jan 2 2027): depreciation estimate per car for the CPA.
+  { id: "tax", label: "Tax" },
   // Fleet Performance (plan step 8, Dolmar t985u, Dec 4 2026): utilization, days rented, daily rate, on time pay.
   { id: "performance", label: "Performance" },
   // Pricing suggestions (Dolmar t993u, Dec 4 2026): read only, Owner tier staff.
@@ -59,7 +61,7 @@ export const DEFAULT_REPORT_VIEW: ReportView = "by_car";
  * Coordinators see nothing.
  */
 export const ACCOUNTING_MIN_TIER: StaffTier = "manager";
-export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", payments: "manager", expenses: "manager", vehicle_roi: "manager", performance: "manager", pricing: "owner" };
+export const VIEW_MIN_TIER: Record<AccountingView, StaffTier> = { overview: "manager", payments: "manager", expenses: "manager", vehicle_roi: "manager", tax: "manager", performance: "manager", pricing: "owner" };
 export const SUBTAB_MIN_TIER: Record<ExpenseSubtab, StaffTier> = { ledger: "manager", fixed: "owner", reimbursements: "manager" };
 
 /**
@@ -280,7 +282,7 @@ export function legacyPaymentsSearch(
  * reads (Dolmar t1527u, Jan 1 2027: every Earnings tab was slow because each one also listed Stripe).
  */
 export function accountingViewReadsPnl(view: AccountingView, paymentsOps: boolean): boolean {
-  if (view === "performance" || view === "pricing" || view === "vehicle_roi") return false;
+  if (view === "performance" || view === "pricing" || view === "vehicle_roi" || view === "tax") return false;
   if (view === "payments") return !paymentsOps;
   return true;
 }

@@ -553,6 +553,7 @@ function Overview({
             <div>
               <Row label="VIN" value={v.vin} mono />
               <Row label="Plate" value={plate} mono />
+              <Row label="Toll Transponder" value={v.toll_transponder_id} mono />
               <Row label="Mileage" value={miles(v.current_odometer)} />
               <Row label="Status" value={v.status ? <VehicleStatusBadge status={String(v.status)} /> : null} />
             </div>
