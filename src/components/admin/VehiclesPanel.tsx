@@ -1041,8 +1041,8 @@ function FleetVehicles({
                       <div className="min-w-0 flex-1">
                         <VehicleListCell
                           vehicle={v}
-                          renewal={renewalIcon(v.id)}
                           omitYear
+                          renewal={renewalIcon(v.id)}
                           after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
                         />
                       </div>
