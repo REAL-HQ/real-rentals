@@ -98,6 +98,7 @@ import { Route as ApiPublicFleetServiceDueRouteImport } from './routes/api/publi
 import { Route as ApiPublicFleetSetStartDateRouteImport } from './routes/api/public/fleet/set-start-date'
 import { Route as ApiPublicFleetStatusRouteImport } from './routes/api/public/fleet/status'
 import { Route as ApiPublicFleetTeamAlertRouteImport } from './routes/api/public/fleet/team-alert'
+import { Route as ApiPublicFleetTeamTasksRouteImport } from './routes/api/public/fleet/team-tasks'
 import { Route as ApiPublicFleetVehicleExpensesRouteImport } from './routes/api/public/fleet/vehicle-expenses'
 import { Route as ApiPublicFleetVehicleExpensesListRouteImport } from './routes/api/public/fleet/vehicle-expenses-list'
 import { Route as ApiPublicFleetVehicleMaintenanceRouteImport } from './routes/api/public/fleet/vehicle-maintenance'
@@ -596,6 +597,11 @@ const ApiPublicFleetTeamAlertRoute = ApiPublicFleetTeamAlertRouteImport.update({
   path: '/api/public/fleet/team-alert',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiPublicFleetTeamTasksRoute = ApiPublicFleetTeamTasksRouteImport.update({
+  id: '/api/public/fleet/team-tasks',
+  path: '/api/public/fleet/team-tasks',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicFleetVehicleExpensesRoute =
   ApiPublicFleetVehicleExpensesRouteImport.update({
     id: '/api/public/fleet/vehicle-expenses',
@@ -749,6 +755,7 @@ export interface FileRoutesByFullPath {
   '/api/public/fleet/set-start-date': typeof ApiPublicFleetSetStartDateRoute
   '/api/public/fleet/status': typeof ApiPublicFleetStatusRoute
   '/api/public/fleet/team-alert': typeof ApiPublicFleetTeamAlertRoute
+  '/api/public/fleet/team-tasks': typeof ApiPublicFleetTeamTasksRoute
   '/api/public/fleet/vehicle-expenses': typeof ApiPublicFleetVehicleExpensesRoute
   '/api/public/fleet/vehicle-expenses-list': typeof ApiPublicFleetVehicleExpensesListRoute
   '/api/public/fleet/vehicle-maintenance': typeof ApiPublicFleetVehicleMaintenanceRoute
@@ -851,6 +858,7 @@ export interface FileRoutesByTo {
   '/api/public/fleet/set-start-date': typeof ApiPublicFleetSetStartDateRoute
   '/api/public/fleet/status': typeof ApiPublicFleetStatusRoute
   '/api/public/fleet/team-alert': typeof ApiPublicFleetTeamAlertRoute
+  '/api/public/fleet/team-tasks': typeof ApiPublicFleetTeamTasksRoute
   '/api/public/fleet/vehicle-expenses': typeof ApiPublicFleetVehicleExpensesRoute
   '/api/public/fleet/vehicle-expenses-list': typeof ApiPublicFleetVehicleExpensesListRoute
   '/api/public/fleet/vehicle-maintenance': typeof ApiPublicFleetVehicleMaintenanceRoute
@@ -954,6 +962,7 @@ export interface FileRoutesById {
   '/api/public/fleet/set-start-date': typeof ApiPublicFleetSetStartDateRoute
   '/api/public/fleet/status': typeof ApiPublicFleetStatusRoute
   '/api/public/fleet/team-alert': typeof ApiPublicFleetTeamAlertRoute
+  '/api/public/fleet/team-tasks': typeof ApiPublicFleetTeamTasksRoute
   '/api/public/fleet/vehicle-expenses': typeof ApiPublicFleetVehicleExpensesRoute
   '/api/public/fleet/vehicle-expenses-list': typeof ApiPublicFleetVehicleExpensesListRoute
   '/api/public/fleet/vehicle-maintenance': typeof ApiPublicFleetVehicleMaintenanceRoute
@@ -1058,6 +1067,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/set-start-date'
     | '/api/public/fleet/status'
     | '/api/public/fleet/team-alert'
+    | '/api/public/fleet/team-tasks'
     | '/api/public/fleet/vehicle-expenses'
     | '/api/public/fleet/vehicle-expenses-list'
     | '/api/public/fleet/vehicle-maintenance'
@@ -1160,6 +1170,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/set-start-date'
     | '/api/public/fleet/status'
     | '/api/public/fleet/team-alert'
+    | '/api/public/fleet/team-tasks'
     | '/api/public/fleet/vehicle-expenses'
     | '/api/public/fleet/vehicle-expenses-list'
     | '/api/public/fleet/vehicle-maintenance'
@@ -1262,6 +1273,7 @@ export interface FileRouteTypes {
     | '/api/public/fleet/set-start-date'
     | '/api/public/fleet/status'
     | '/api/public/fleet/team-alert'
+    | '/api/public/fleet/team-tasks'
     | '/api/public/fleet/vehicle-expenses'
     | '/api/public/fleet/vehicle-expenses-list'
     | '/api/public/fleet/vehicle-maintenance'
@@ -1365,6 +1377,7 @@ export interface RootRouteChildren {
   ApiPublicFleetSetStartDateRoute: typeof ApiPublicFleetSetStartDateRoute
   ApiPublicFleetStatusRoute: typeof ApiPublicFleetStatusRoute
   ApiPublicFleetTeamAlertRoute: typeof ApiPublicFleetTeamAlertRoute
+  ApiPublicFleetTeamTasksRoute: typeof ApiPublicFleetTeamTasksRoute
   ApiPublicFleetVehicleExpensesRoute: typeof ApiPublicFleetVehicleExpensesRoute
   ApiPublicFleetVehicleExpensesListRoute: typeof ApiPublicFleetVehicleExpensesListRoute
   ApiPublicFleetVehicleMaintenanceRoute: typeof ApiPublicFleetVehicleMaintenanceRoute
@@ -2003,6 +2016,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiPublicFleetTeamAlertRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/public/fleet/team-tasks': {
+      id: '/api/public/fleet/team-tasks'
+      path: '/api/public/fleet/team-tasks'
+      fullPath: '/api/public/fleet/team-tasks'
+      preLoaderRoute: typeof ApiPublicFleetTeamTasksRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/fleet/vehicle-expenses': {
       id: '/api/public/fleet/vehicle-expenses'
       path: '/api/public/fleet/vehicle-expenses'
@@ -2175,6 +2195,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiPublicFleetSetStartDateRoute: ApiPublicFleetSetStartDateRoute,
   ApiPublicFleetStatusRoute: ApiPublicFleetStatusRoute,
   ApiPublicFleetTeamAlertRoute: ApiPublicFleetTeamAlertRoute,
+  ApiPublicFleetTeamTasksRoute: ApiPublicFleetTeamTasksRoute,
   ApiPublicFleetVehicleExpensesRoute: ApiPublicFleetVehicleExpensesRoute,
   ApiPublicFleetVehicleExpensesListRoute:
     ApiPublicFleetVehicleExpensesListRoute,
