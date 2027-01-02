@@ -93,6 +93,9 @@ const stepUpdateSchema = z.object({
     .regex(/^\d{4}-\d{2}-\d{2}$/)
     .nullable()
     .optional(),
+  // Dated availability: the car from /apply?vehicle=. Checked against that
+  // car's available_from and never written to the application.
+  preferred_vehicle_id: z.string().uuid().nullable().optional(),
   // New applications send the month-scale values. The four week-scale ones
   // and "ongoing" are still accepted so a half-finished application saved
   // before this change can be resumed and saved again without being rejected
@@ -866,10 +869,21 @@ export const updateApplicationStep = createServerFn({ method: "POST" })
       throw new Error(APPLICATION_LOCKED_MESSAGE);
     }
 
+    // Dated availability: a pickup date before the chosen car's available_from is refused.
+    if (typeof fields.pickup_date === "string" && fields.pickup_date) {
+      const { data: appRow } = await supabaseAdmin.from("applications").select("vehicle_id").eq("id", id).maybeSingle();
+      const carId = fields.preferred_vehicle_id ?? ((appRow as { vehicle_id?: string | null } | null)?.vehicle_id ?? null);
+      if (carId) {
+        const { availableFromStartRefusal } = await import("@/lib/available-from.server");
+        const refusal = await availableFromStartRefusal(supabaseAdmin, carId, fields.pickup_date);
+        if (refusal) throw new Error(`Pickup date is before ${refusal}.`);
+      }
+    }
+
     // Clean undefined keys so we never overwrite with NULL by accident
     const patch: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(fields)) {
-      if (k === "trip_screenshots_keep" || k === "insurance_consent") continue;
+      if (k === "trip_screenshots_keep" || k === "insurance_consent" || k === "preferred_vehicle_id") continue;
       if (v !== undefined) patch[k] = v;
     }
 

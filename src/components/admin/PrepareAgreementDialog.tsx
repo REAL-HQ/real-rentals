@@ -405,7 +405,7 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
                 <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={!values.startDate} onClick={() => updateDetails({ endDate: defaultRentalEndIso(values.startDate) ?? "" })}>Reset 4 Weeks</Button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <label>Start Date<input type="date" className={input} value={values.startDate} onChange={(e) => updateDetails({ startDate: e.target.value, endDate: defaultRentalEndIso(e.target.value) ?? "" })} /></label>
+                <label>Start Date<input type="date" min={(res as { availableFrom?: string | null } | null)?.availableFrom ?? undefined} className={input} value={values.startDate} onChange={(e) => updateDetails({ startDate: e.target.value, endDate: defaultRentalEndIso(e.target.value) ?? "" })} /></label>
                 <label>End Date<input type="date" min={defaultRentalEndIso(values.startDate) ?? undefined} max={maxRentalEndIso(values.startDate) ?? undefined} className={input} value={values.endDate} onChange={(e) => updateDetails({ endDate: e.target.value })} /></label>
                 <label className="col-span-2">Weekly Rent ($)
                   <span className="mb-1 flex items-center gap-2">
