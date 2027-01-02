@@ -35,9 +35,15 @@ import { VehicleLifecycleDialog, type LifecycleMode } from "./VehicleLifecycleDi
 import { toast } from "sonner";
 import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Wrench, CheckCircle2, Gauge } from "lucide-react";
 import { KpiCard, type KpiCardTone } from "./KpiCard";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { VehicleListingActions } from "./VehicleListingActions";
-import { restoreVehicle } from "@/lib/vehicles.functions";
+import { restoreVehicle, updateVehicleSection } from "@/lib/vehicles.functions";
+import {
+  VEHICLE_STATUS_MENU_OPTIONS,
+  vehicleStatusMenuChoice,
+  vehicleStatusMenuCurrent,
+  vehicleStatusMenuRestore,
+} from "@/lib/vehicle-status-menu";
 import { displayVehicleWord } from "@/lib/display-normalize";
 import { vehiclesListModel, vehiclesListTitle } from "@/lib/vehicles-list-title";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
@@ -197,11 +203,59 @@ function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
         ? <VehicleStatusBadge status={v.status} variant={upcoming.variant} label={upcoming.label} data-availability="upcoming" />
         : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
     })();
-  return menu ? <ListingPillMenu v={v} menu={menu} name="Availability">{pill}</ListingPillMenu> : pill;
+  if (!menu) return pill;
+  return menu.status ? <StatusPillMenu v={v} menu={menu} status={menu.status} name="Availability">{pill}</StatusPillMenu> : pill;
+}
+
+/**
+ * Availability caret: every status the editor's Status select offers, with the
+ * current one checked. Saves through the editor's own path (menu.status), so
+ * the editor's refusals come back as the same error. Archived opens the Unlist
+ * dialog; Unlisted and Retired cars keep Relist / Return To Fleet.
+ */
+type StatusChange = { onPick: (next: string) => void; busy?: boolean };
+function StatusPillMenu({ v, menu, status, name, children }: { v: VehicleListRow; menu: ListingMenu; status: StatusChange; name: string; children: ReactNode }) {
+  const current = vehicleStatusMenuCurrent(v);
+  const restore = vehicleStatusMenuRestore(v);
+  return (
+    <span onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+      <DropdownMenu>
+        <DropdownMenuTrigger asChild>
+          <button type="button" aria-label={`Change ${name}`} disabled={menu.busy || status.busy} className="inline-flex items-center gap-0.5 rounded-full focus-visible:outline-2 focus-visible:outline-ring">
+            {children}
+            <ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden />
+          </button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="start" collisionPadding={8} className="bg-white text-foreground" onClick={(e) => e.stopPropagation()} data-testid="vehicle-status-menu">
+          {VEHICLE_STATUS_MENU_OPTIONS.map((o) => (
+            <DropdownMenuCheckboxItem
+              key={o.value}
+              checked={o.value === current}
+              onSelect={() => {
+                const choice = vehicleStatusMenuChoice(current, o.value);
+                if (choice.kind === "archive") menu.onUnlist();
+                else if (choice.kind === "save") status.onPick(choice.status);
+              }}
+              className="whitespace-nowrap text-[13px]"
+              data-status-option={o.value}
+            >
+              {o.label}
+            </DropdownMenuCheckboxItem>
+          ))}
+          {restore ? (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem onSelect={() => menu.onRelist()} className="whitespace-nowrap pl-8 text-[13px]">{restore}</DropdownMenuItem>
+            </>
+          ) : null}
+        </DropdownMenuContent>
+      </DropdownMenu>
+    </span>
+  );
 }
 
 /** Unlist / Relist / Return To Fleet from a pill. Reuses the existing Unlist dialog and restoreVehicle. */
-type ListingMenu = { onUnlist: () => void; onRelist: () => void; busy?: boolean };
+type ListingMenu = { onUnlist: () => void; onRelist: () => void; busy?: boolean; status?: StatusChange };
 function ListingPillMenu({ v, menu, name, children }: { v: VehicleListRow; menu: ListingMenu; name: string; children: ReactNode }) {
   const display = vehicleListDisplayStatus(v);
   const retired = display === "retired";
@@ -440,9 +494,32 @@ function FleetVehicles({
   const [lifecycle, setLifecycle] = useState<{ v: VehicleListRow; mode: LifecycleMode } | null>(null);
   const relistVehicle = useServerFn(restoreVehicle);
   const [relistingId, setRelistingId] = useState<string | null>(null);
+  const saveStatus = useServerFn(updateVehicleSection);
+  const [statusSavingId, setStatusSavingId] = useState<string | null>(null);
+  // Same server save as the editor's Status select (identity section, status
+  // only), so the same rules refuse the same changes with the same message.
+  async function changeStatus(v: VehicleListRow, next: string) {
+    if (!canManageListing || statusSavingId) return;
+    setStatusSavingId(v.id);
+    try {
+      const result = await saveStatus({ data: { id: v.id, section: "identity", values: { status: next }, intended: ["status"] } });
+      if (!result.ok) {
+        toast.error(result.error ?? "Could not change this vehicle's status.");
+        return;
+      }
+      const label = VEHICLE_STATUS_MENU_OPTIONS.find((o) => o.value === next)?.label ?? next;
+      toast.success(`Status set to ${label}`);
+      load();
+    } catch (e: unknown) {
+      toast.error(e instanceof Error ? e.message : "A Manager or Admin can change a vehicle's status.");
+    } finally {
+      setStatusSavingId(null);
+    }
+  }
   const listingMenu = (v: VehicleListRow): ListingMenu | undefined =>
     canManageListing
-      ? { onUnlist: () => setLifecycle({ v, mode: "archive" }), onRelist: () => void relist(v), busy: relistingId === v.id }
+      ? { onUnlist: () => setLifecycle({ v, mode: "archive" }), onRelist: () => void relist(v), busy: relistingId === v.id,
+          status: { onPick: (next) => void changeStatus(v, next), busy: statusSavingId === v.id } }
       : undefined;
   async function relist(v: VehicleListRow) {
     if (!canManageListing || relistingId) return;
