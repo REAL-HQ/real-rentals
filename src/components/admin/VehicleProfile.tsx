@@ -51,6 +51,7 @@ import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { KeysTrackerIcons } from "./KeysTrackerIcons";
 import { sinceLabel, trackerHealth, trackerMonthlyCost } from "@/lib/tracker-health";
 import { Row, TwoCol, Text, Area, NumberField, DateInput, Choice } from "./VehicleProfileFields";
+import { StatusChoiceWithAvailable } from "./AvailableDateEditor";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { VehicleEditDrawer } from "./VehicleEditDrawer";
 import { ShareVehicleDialog } from "./ShareVehicleDialog";
@@ -1057,12 +1058,16 @@ function SectionDrawer({
               options={usStateOptions()}
               error={err("plate_state")}
             />
-            <Choice
-              label="Status"
+            <StatusChoiceWithAvailable
+              id={vehicleId}
               value={str("status")}
-              onChange={(v) => set("status", v)}
-              vehicleStatus
+              availableFrom={day("available_from")}
               options={VEHICLE_STATUSES.map((s) => ({ value: s.value, label: s.label }))}
+              onChange={(v) => set("status", v)}
+              onApply={(status, from) => {
+                if (status !== null) set("status", status);
+                set("available_from", from);
+              }}
               error={err("status")}
               hint="Available and Reserved require rental-ready details, including a weekly rate above $0. Use Needs Setup to save details before the vehicle is ready."
             />

@@ -80,11 +80,19 @@ describe("Vehicles status menu and profile use one Available", () => {
     expect(box).not.toContain("\u2014");
   });
 
-  test("the profile editor uses the same date box instead of a separate Available From field", () => {
-    const drawer = read("src/components/admin/VehicleEditorDrawer.tsx");
-    expect(drawer).toContain("<AvailableDateEditor");
-    expect(drawer).toContain('data-testid="profile-available-button"');
-    expect(drawer).not.toContain('label="Available From"');
+  test("the profile editors open the same date box from the Status dropdown, with no separate Available control", () => {
+    for (const path of ["src/components/admin/VehicleEditorDrawer.tsx", "src/components/admin/VehicleProfile.tsx"]) {
+      const editor = read(path);
+      expect(editor).toContain("<StatusChoiceWithAvailable");
+      expect(editor).not.toContain("profile-available-button");
+      expect(editor).not.toContain('label="Available From"');
+    }
+    const box = read("src/components/admin/AvailableDateEditor.tsx");
+    expect(box).toContain('if (v === "available")');
+    expect(box).toContain("startToday");
+    expect(box).toContain("key={opens}");
+    // The choice only edits the form; the form's Save Changes writes it.
+    expect(box).not.toContain("setVehicleAvailability");
   });
 
   test("the server lets Coordinators use the single Available choice", () => {

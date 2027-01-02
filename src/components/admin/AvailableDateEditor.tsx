@@ -1,4 +1,9 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import { Popover, PopoverAnchor } from "@/components/ui/popover";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
+import { Field } from "./VehicleProfileFields";
+import { planAvailableChoice } from "@/lib/available-choice";
 import { PopoverContent } from "@/components/ui/popover";
 import { easternTodayIso } from "@/lib/listing-availability";
 import { availableChoiceStartDay } from "@/lib/available-choice";
@@ -21,6 +26,7 @@ export function AvailableDateEditor({
   save,
   onDone,
   inline = false,
+  startToday = false,
 }: {
   id: string;
   availableFrom: unknown;
@@ -28,11 +34,13 @@ export function AvailableDateEditor({
   onDone: () => void;
   /** Render the box itself (inside the profile editor) instead of a popover. */
   inline?: boolean;
+  /** Start on today even when the car has a future date (profile Status dropdown). */
+  startToday?: boolean;
 }) {
   const today = easternTodayIso();
   const current = typeof availableFrom === "string" ? availableFrom.slice(0, 10) : "";
   const hasFuture = !!current && current > today;
-  const start = availableChoiceStartDay(current, today);
+  const start = startToday ? today : availableChoiceStartDay(current, today);
   const [day, setDay] = useState(start);
   const [error, setError] = useState<string | null>(null);
   useEffect(() => { setDay(start); setError(null); }, [start]);
@@ -93,5 +101,103 @@ export function AvailableDateEditor({
     >
       {body}
     </PopoverContent>
+  );
+}
+
+/**
+ * Profile editors (Edit Vehicle and the Identity section): the Status dropdown.
+ * Choosing Available, even when the car is already Available, does not change
+ * the status. It opens the shared date box, starting on today, once the
+ * dropdown has finished closing. The choice goes into the form's unsaved
+ * edits and is saved with the form's Save Changes.
+ */
+export function StatusChoiceWithAvailable({
+  id,
+  value,
+  availableFrom,
+  options,
+  onChange,
+  onApply,
+  hint,
+  error,
+}: {
+  id: string;
+  value: string;
+  availableFrom: string;
+  options: Array<{ value: string; label: string }>;
+  onChange: (v: string) => void;
+  onApply: (status: string | null, from: string | null) => void;
+  hint?: string;
+  error?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const pending = useRef(false);
+  const [opens, setOpens] = useState(0);
+  return (
+    <Field label="Status" hint={hint} error={error}>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverAnchor asChild>
+          <div>
+            <Select
+              value={value}
+              onValueChange={(v) => {
+                if (v === "available") {
+                  pending.current = true;
+                  return;
+                }
+                onChange(v);
+              }}
+            >
+              <SelectTrigger
+                data-testid="profile-status-select"
+                className={`h-9 w-full rounded-md border bg-white px-2.5 text-[13px] text-[#111114] shadow-none focus:ring-0 ${
+                  error ? "border-[#D03020]" : "border-[#EDEDF0] focus:border-[#D03020]"
+                }`}
+              >
+                <SelectValue placeholder="" />
+              </SelectTrigger>
+              <SelectContent
+                onCloseAutoFocus={(e) => {
+                  if (!pending.current) return;
+                  pending.current = false;
+                  // Keep focus from jumping back to the trigger, which would close the date box.
+                  e.preventDefault();
+                  setOpens((n) => n + 1);
+                  setOpen(true);
+                }}
+              >
+                {options.map((o) => (
+                  <SelectItem
+                    key={o.value}
+                    value={o.value}
+                    className="text-[13px] text-popover-foreground hover:bg-[#F5F5F7] focus:bg-[#F5F5F7] data-[highlighted]:bg-[#F5F5F7]"
+                    // Picking Available when it is already the status fires no change, so catch the pick itself.
+                    onPointerUp={o.value === "available" ? () => { pending.current = true; } : undefined}
+                    onKeyDown={o.value === "available" ? (e) => { if (e.key === "Enter" || e.key === " ") pending.current = true; } : undefined}
+                  >
+                    <VehicleStatusBadge status={o.value} label={o.label} />
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </div>
+        </PopoverAnchor>
+        <AvailableDateEditor
+          key={opens}
+          id={`profile-${id}`}
+          availableFrom={availableFrom || null}
+          startToday
+          save={{
+            onSave: async (next) => {
+              const plan = planAvailableChoice({ status: value, available_from: availableFrom || null }, next, easternTodayIso());
+              if (!plan.ok) return { ok: false, error: plan.error };
+              onApply(plan.values.status ?? null, plan.values.available_from);
+              return { ok: true };
+            },
+          }}
+          onDone={() => setOpen(false)}
+        />
+      </Popover>
+    </Field>
   );
 }
