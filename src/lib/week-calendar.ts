@@ -25,6 +25,7 @@ import {
   collectedRevenueInRange,
   paymentNet,
   rentalLedger,
+  rentRowLateFeesInRange,
   scheduledRent,
   scheduledWeekRentAmount,
   type ChargeKind,
@@ -270,6 +271,10 @@ export function expectedItemsInRange(args: {
     if (deal < from || deal > through) continue;
     if (rent > 0.004) out.push({ key: `${rental.id}:deal-rent:${p.id ?? deal}`, rentalId: rental.id, date: deal, kind: "rent", label: "Rent", amount: rent, paymentId: p.id ?? null });
     if (fees > 0.004) out.push({ key: `${rental.id}:deal-fees:${p.id ?? deal}`, rentalId: rental.id, date: deal, kind: "fee", label: "Late Fee", amount: fees, paymentId: p.id ?? null });
+  }
+  // Late fees stored on weekly rent rows, on the row's due date (same items expectedInRange counts).
+  for (const f of rentRowLateFeesInRange({ rental, payments, from, through, dailyPlan: plan })) {
+    out.push({ key: `${rental.id}:row-fees:${f.id ?? f.date}`, rentalId: rental.id, date: f.date, kind: "fee", label: "Late Fee", amount: f.amount, paymentId: f.id });
   }
 
   // One-off charges due in the window.

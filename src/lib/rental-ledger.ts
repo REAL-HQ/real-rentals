@@ -1117,6 +1117,45 @@ export function scheduledWeekRentAmount(args: {
 }
 
 /**
+ * Late fees stored on open weekly rent rows (payments.late_fees) due in [from, through]: expected
+ * on the row's due date as fees, on top of the week's rent (Damon Sykes's $50 Dec 31 late fee
+ * was missing from the calendar). Collected already counts them (collectedNet). Rows under a
+ * payment deal (their fees are scheduled on the deal date) and daily-plan days (billed amount
+ * already includes them) are left out. A fee with its own late_fee row is not on the rent row:
+ * splitting or settling it takes it off late_fees, so it is never counted twice.
+ */
+export function rentRowLateFeesInRange(args: {
+  rental: LedgerRental;
+  payments: readonly LedgerPayment[];
+  from: string;
+  through: string;
+  dailyPlan?: DailyRentPlan | null;
+}): { id: string | null; date: string; amount: number }[] {
+  const plan = args.dailyPlan ?? null;
+  const out: { id: string | null; date: string; amount: number }[] = [];
+  for (const p of args.payments) {
+    if (p.rentalId && p.rentalId !== args.rental.id) continue;
+    if (chargeKindOf(p) !== "rent" || NOT_EXPECTED.has(statusOf(p)) || statusOf(p) === "refunded") continue;
+    const fee = money(Math.max(0, n(p.lateFees)));
+    if (fee <= 0.004) continue;
+    const d = ymd(p.dueDate);
+    if (!d || d < args.from || d > args.through) continue;
+    if (plan && d >= plan.startsOn && (!plan.endsOn || d <= plan.endsOn)) continue;
+    // Paid rows: the fee is already in collected and was never part of expected.
+    if (COLLECTED_STATUSES.has(statusOf(p)) || paymentDealDue(p)) continue;
+    // The same fee already scheduled as its own late_fee row (same amount, due on or up to
+    // 3 weeks after this rent week): that row carries it, so count it once.
+    const dup = args.payments.some((q) => q !== p && (!q.rentalId || q.rentalId === args.rental.id)
+      && String(q.type ?? "").toLowerCase() === "late_fee" && !NOT_EXPECTED.has(statusOf(q))
+      && Math.abs(money(n(q.amount)) - fee) < 0.005
+      && (() => { const qd = ymd(q.dueDate); return !!qd && qd >= d && qd <= addDaysISO(d, 21); })());
+    if (dup) continue;
+    out.push({ id: p.id ?? null, date: d, amount: fee });
+  }
+  return out;
+}
+
+/**
  * Money expected in [from, through] for one rental: scheduled rent plus one-off
  * charges (fees, tolls, other) due in the window that are not void, waived or
  * in Collections. Reservation Fees are credited to week 1 rent, so they are
@@ -1186,6 +1225,9 @@ export function expectedInRange(args: {
     if (deal < args.from || deal > args.through) continue;
     byKind.rent = money(byKind.rent + rent);
     byKind.fee = money(byKind.fee + fees);
+  }
+  for (const f of rentRowLateFeesInRange({ rental: args.rental, payments, from: args.from, through: args.through, dailyPlan: plan })) {
+    byKind.fee = money(byKind.fee + f.amount);
   }
   for (const p of payments) {
     if (p.rentalId && p.rentalId !== args.rental.id) continue;

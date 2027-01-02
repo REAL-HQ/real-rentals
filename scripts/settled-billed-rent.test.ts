@@ -278,7 +278,8 @@ describe("weeks that must keep the weekly rate", () => {
     const expected = expectedInRange({ rental, payments, from: "2026-12-13", through: "2026-12-19" });
     expect(expected.rent).toBe(350);
     expect(expected.byKind.toll).toBe(32.62);
-    expect(expected.byKind.fee).toBe(0);
+    // The open row's $50 late fee is expected as a fee, never folded into rent (Jan 2 2027).
+    expect(expected.byKind.fee).toBe(50);
     const cal = buildWeekCalendar({ today: TODAY, day: TODAY, rentals: [rental], payments });
     const dec18 = cal.days.find((d) => d.date === "2026-12-18")!;
     expect(dec18.scheduled.find((item) => item.label === "Rent")!.amount).toBe(350);
