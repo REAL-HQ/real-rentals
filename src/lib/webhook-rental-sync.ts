@@ -94,6 +94,14 @@ export function pickLateFeeAddonTarget(rows: readonly any[], invoiceId: string):
   return rentRows[0] ?? null;
 }
 
+/** Late fees on a row that a paid invoice did not bill (dollars, never below 0). */
+export function uncollectedLateFees(rowLateFees: unknown, coveredFees: unknown): number {
+  const a = Number(rowLateFees ?? 0);
+  const b = Number(coveredFees ?? 0);
+  const v = Math.round((Math.max(0, Number.isFinite(a) ? a : 0) - Math.max(0, Number.isFinite(b) ? b : 0)) * 100) / 100;
+  return v > 0.004 ? v : 0;
+}
+
 /** Dollars a paid late-fee add-on invoice collected. */
 export function lateFeeAddonPaidDollars(invoice: any): number {
   const cents = Number(invoice?.amount_paid ?? 0) || Number(invoice?.total ?? 0) || Number(invoice?.amount_due ?? 0);

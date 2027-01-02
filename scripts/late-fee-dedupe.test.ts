@@ -298,3 +298,35 @@ describe("invoice sync: a failed add-on lookup holds instead of billing again", 
     expect(created(stripe)).toHaveLength(0);
   });
 });
+
+describe("webhook: paid rent never hides an unpaid late fee", () => {
+  test("Damon: $350 rent paid first leaves the $100 fee owed on its own row; 0018 then pays that row", async () => {
+    seedDamon();
+    Object.assign(db._state.payments[0], { late_fees: 100, balance_due: 450 });
+    const rent = {
+      id: RENT_INV, number: "WTQPN3BV-0016", customer: CUS, subscription: "sub_d", status: "paid", billing_reason: "subscription_cycle",
+      amount_due: 35000, amount_paid: 35000, amount_remaining: 0, total: 35000, attempt_count: 2, created: Date.UTC(2026, 11, 31, 22, 42) / 1000, metadata: {},
+      lines: { data: [{ amount: 35000, description: "1 x Vehicle Rental", metadata: {}, price: { recurring: { interval: "week", interval_count: 1 } } }] },
+    };
+    invoices[RENT_INV] = rent;
+    await post("invoice.paid", rent);
+    const rows = () => db._state.payments as Row[];
+    const rentRow = () => rows().find((r) => r.id === RENT_ROW)!;
+    expect(rentRow().status).toBe("paid");
+    const open = rows().filter((r) => r.type === "late_fee");
+    expect(open).toHaveLength(1);
+    expect(open[0]).toMatchObject({ status: "overdue", amount: 100, balance_due: 100, due_date: "2026-12-31" });
+    // Owed across the rental: $100. Counted once: rent row fee 0 + fee row 100.
+    expect(Number(rentRow().late_fees ?? 0)).toBe(0);
+    // Replay of the rent invoice adds no second fee row.
+    await post("invoice.paid", rent);
+    expect(rows().filter((r) => r.type === "late_fee")).toHaveLength(1);
+    // Now the add-on is collected: the same fee row becomes paid, nothing new is inserted.
+    invoices["in_addon_0018"] = addonPaid();
+    await post("invoice.paid", addonPaid());
+    await post("invoice.paid", addonPaid());
+    const fees = rows().filter((r) => r.type === "late_fee");
+    expect(fees).toHaveLength(1);
+    expect(fees[0]).toMatchObject({ status: "paid", balance_due: 0, stripe_invoice_id: "in_addon_0018" });
+  });
+});
