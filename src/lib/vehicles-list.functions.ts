@@ -24,6 +24,7 @@ import { hasTracker, isKeysTrackerNotReady, KEYS_TRACKER_COLUMNS, type KeysTrack
 import { spareGpsTrackers, parseSpareTrackersSetting, SPARE_TRACKERS_SETTING, type GpsFixedLine } from "@/lib/tracker-health";
 import { OPEN_SWAP_STATUSES, VEHICLE_SWAPS_TABLE, vehicleSwapNotices, type OpenSwapRow, type VehicleSwapNotice } from "@/lib/vehicle-swap";
 import { chooseVehicleThumbnailPaths, vehicleListThumbnailKey, type VehicleThumbnailMedia } from "@/lib/vehicle-thumbnail";
+import { chooseAiListingPhotos } from "@/lib/vehicle-ai-photo";
 
 // Vehicles List 1: one page of list columns, server-searched/filtered/sorted.
 // Only list columns are selected — never finance, title or acquisition data.
@@ -255,6 +256,7 @@ export const listVehicles = createServerFn({ method: "POST" })
     }
     const onRent = new Set<string>();
     let thumbnailFor = new Map<string, string>();
+    let aiPhotoFor = new Map<string, string>();
     let swapNotices = new Map<string, VehicleSwapNotice>();
     if (ids.length) {
       const [{ data: running }, { data: media }, { data: thumbnailSettings }, openSwaps] = await Promise.all([
@@ -294,6 +296,19 @@ export const listVehicles = createServerFn({ method: "POST" })
         (media ?? []) as VehicleThumbnailMedia[],
         (thumbnailSettings ?? []) as Array<{ key: string; value: unknown }>,
       );
+      // AI listing photo for the Cards view and Fleet Calendar (VIB-332). Read only;
+      // a failed read leaves the neutral placeholder.
+      try {
+        const aiMedia = await supabaseAdmin
+          .from("vehicle_media")
+          .select("vehicle_id,storage_path,provenance")
+          .in("vehicle_id", ids)
+          .eq("provenance", "ai_generated")
+          .limit(5000);
+        if (!aiMedia.error) aiPhotoFor = chooseAiListingPhotos(rows ?? [], aiMedia.data ?? []);
+      } catch {
+        aiPhotoFor = new Map();
+      }
     }
 
     return {
@@ -319,6 +334,7 @@ export const listVehicles = createServerFn({ method: "POST" })
         partner_id: r.partner_id,
         photo: Array.isArray(r.photos) && r.photos.length ? r.photos[0] : null,
         thumbnailPath: thumbnailFor.get(r.id) ?? null,
+        aiPhotoPath: aiPhotoFor.get(r.id) ?? null,
         on_rent: onRent.has(r.id),
         available_from: availableFromById.get(r.id) ?? null,
         readiness: bandOf.get(r.id) ?? readinessBand(r, publishedFor.has(r.id)),

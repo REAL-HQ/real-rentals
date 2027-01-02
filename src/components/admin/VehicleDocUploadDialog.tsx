@@ -1,5 +1,6 @@
 import { etToday } from "@/lib/money-rules";
 import { AppSelect } from "@/components/ui/app-select";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 // Vehicle Profile → Documents upload, as three visible steps.
 //
 // One pipeline: files go through Fleet Inbox (private vehicle-docs bucket,
@@ -459,7 +460,7 @@ export function VehicleDocUploadDialog({
           {type?.expires && (
             <label className="block text-[12px] text-[#55555E]">
               Expiry Date
-              <input
+              <DatePickerInput
                 type="date"
                 value={expires}
                 onChange={(e) => setExpires(e.target.value)}

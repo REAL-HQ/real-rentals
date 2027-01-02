@@ -52,6 +52,7 @@ import { VEHICLE_COMBOBOX_SELECT, formatVehicleLabel } from "@/lib/vehicle-label
 import { EXPENSES_CHANGED_EVENT, EXPENSE_RECEIPT_BUCKET, expenseReceiptPath, isImageReceipt, notifyExpensesChanged } from "@/lib/expenses-changed-event";
 import { STATUS_TEXT } from "@/lib/status-colors";
 import { expenseDescriptionDisplay, expenseInsuranceText, expenseVendorDisplay } from "@/lib/insurance-labels";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 function ExpenseReceiptThumb({ url }: { url: string }) {
   const [failed, setFailed] = useState(false);
@@ -806,7 +807,7 @@ export function ExpenseForm({
           </Field>
 
           <Field label="Date">
-            <input
+            <DatePickerInput
               type="date"
               value={incurredOn}
               onChange={(e) => setIncurredOn(e.target.value)}

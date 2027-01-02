@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { putReservationOnHold, resumeReservationFromHold } from "@/lib/rental-hold.functions";
 import { checkHoldReason } from "@/lib/rental-hold";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const input = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm";
 const primary = "inline-flex h-9 items-center justify-center rounded-md bg-[#D03020] px-4 text-sm font-semibold text-white hover:bg-[#B52818] disabled:opacity-50";
@@ -84,7 +85,7 @@ export function ResumeHoldDialog({ open, onOpenChange, rentalId, driverName, onS
           <DialogTitle>Resume Reservation: {driverName ?? "Driver"}</DialogTitle>
         </DialogHeader>
         <label className="block text-xs font-medium text-muted-foreground">New Pickup Date</label>
-        <input type="date" className={input} value={date} onChange={(e) => setDate(e.target.value)} data-testid="resume-date" />
+        <DatePickerInput type="date" className={input} value={date} onChange={(e) => setDate(e.target.value)} data-testid="resume-date" />
         <DialogFooter>
           <button type="button" className={secondary} onClick={() => onOpenChange(false)}>Cancel</button>
           <button type="button" className={primary} disabled={busy || !date} onClick={() => void submit()}>Resume</button>

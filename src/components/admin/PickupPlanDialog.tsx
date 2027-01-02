@@ -5,6 +5,7 @@ import { VehicleCombobox, type VehicleComboboxVehicle } from "./VehicleCombobox"
 import type { PickupPlan } from "@/lib/pickup-plan";
 import { PICKUP_LOCATIONS, pickupLocationSuggestion } from "@/lib/pickup-options";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /** Unmounted preparation form: no live save callback or data loader. */
 export function PickupPlanDialog({ plan, vehicles, onClose }: {
@@ -24,7 +25,7 @@ export function PickupPlanDialog({ plan, vehicles, onClose }: {
       <ModalBody className="space-y-4">
         <Field label="Assigned Vehicle" required><VehicleCombobox vehicles={vehicles} value={vehicleId} onChange={setVehicleId} aria-label="Assigned Vehicle" /></Field>
         <FormGrid cols={2}>
-          <Field label="Pickup Date" required><input type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Pickup Date" required><DatePickerInput type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
           <Field label="Pickup Time" required><input type="time" className={inputCls} value={time} onChange={(e) => setTime(e.target.value)} /></Field>
         </FormGrid>
         <Field label="Time Zone" required><input className={inputCls} value={timeZone} placeholder="Not Set" onChange={(e) => setTimeZone(e.target.value)} /></Field>

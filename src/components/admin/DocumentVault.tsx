@@ -25,6 +25,7 @@ import { documentExpiryTone } from "@/lib/document-expiry";
 import { signedAgreementLocked } from "@/lib/signed-agreement-evidence";
 import { DRIVER_PORTAL_INTERNAL_CATEGORIES } from "@/lib/driver-portal-documents";
 import { hideInsuranceNames } from "@/lib/insurance-labels";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const MAX_MB = 15;
 
@@ -246,7 +247,7 @@ export function DocumentVault({
                 </div>
 
                 {mode === "admin" && !readOnly && doc && cat.expiring ? (
-                  <input
+                  <DatePickerInput
                     type="date"
                     defaultValue={doc.expires_at ? String(doc.expires_at).slice(0, 10) : ""}
                     onChange={async (e) => {

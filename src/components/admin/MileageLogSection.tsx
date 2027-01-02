@@ -8,6 +8,7 @@ import { getVehicleMileage, recordRentalOdometer, type MileageResponse } from "@
 import { fmtDate } from "@/lib/date-format";
 import { KpiCard } from "./KpiCard";
 import { SectionCard } from "./ui";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const TH = "px-3 py-2 text-center text-[11px] font-medium uppercase tracking-wide text-[#6B6B75] whitespace-nowrap";
 const TD = "px-3 py-2 text-center tabular-nums whitespace-nowrap align-top";
@@ -149,7 +150,7 @@ function LogReadingForm({ vehicleId, rentals, onDone }: { vehicleId: string; ren
         <select className={input} value={fuel} onChange={(e) => setFuel(e.target.value)}><option value="">-</option>{FUEL_LEVELS.map((f) => <option key={f} value={f}>{f}</option>)}</select>
       </label>
       <label className="flex flex-col gap-1 text-[11px] text-[#6B6B75]">Date
-        <input type="date" className={input} value={on} onChange={(e) => setOn(e.target.value)} />
+        <DatePickerInput type="date" className={input} value={on} onChange={(e) => setOn(e.target.value)} />
       </label>
       <button type="button" disabled={busy} onClick={submit} className="h-9 rounded-md bg-[#111114] px-3 text-[13px] font-medium text-white disabled:opacity-50">Save</button>
     </div>

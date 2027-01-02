@@ -45,6 +45,7 @@ import {
   type CollectionItemRow,
   type CollectionRentalRow,
 } from "@/lib/collections.functions";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const usd = (v: number) => `$${v.toFixed(2)}`;
 type Data = Awaited<ReturnType<typeof listCollections>>;
@@ -348,7 +349,7 @@ function AddChargeDialog({ group, onClose, onDone }: { group: Group; onClose: ()
           </label>
           <label className="block text-xs">Amount ($)<input type="number" min="0" step="0.01" value={amount} onChange={(e) => setAmount(e.target.value)} className={`${inputCls} mt-1.5`} /></label>
           <label className="block text-xs">Description<input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Rear Bumper Repair" className={`${inputCls} mt-1.5`} /></label>
-          <label className="block text-xs">Date<input type="date" value={incurredOn} onChange={(e) => setIncurredOn(e.target.value)} className={`${inputCls} mt-1.5`} /></label>
+          <label className="block text-xs">Date<DatePickerInput type="date" value={incurredOn} onChange={(e) => setIncurredOn(e.target.value)} className={`${inputCls} mt-1.5`} /></label>
           <label className="block text-xs">Notes<textarea value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} className={`${inputCls} mt-1.5`} /></label>
         </div>
       </ModalBody>
@@ -388,7 +389,7 @@ function RepoDateDialog({ rental, onClose, onDone }: { rental: CollectionRentalR
           <p className="text-xs text-muted-foreground">
             The missed week's rent becomes the weekly rate ÷ 7 × the days the renter still had the car, from the start of that week through this date. Late fees, keys, damage and other charges stay in full. Changing the date recalculates.
           </p>
-          <label className="block text-xs">Repo Date<input type="date" value={date} min={rental.start_date ?? undefined} onChange={(e) => setDate(e.target.value)} className={`${inputCls} mt-1.5`} /></label>
+          <label className="block text-xs">Repo Date<DatePickerInput type="date" value={date} min={rental.start_date ?? undefined} onChange={(e) => setDate(e.target.value)} className={`${inputCls} mt-1.5`} /></label>
           <label className="block text-xs">Note<input value={note} onChange={(e) => setNote(e.target.value)} placeholder="How it was confirmed (GPS, pickup)" className={`${inputCls} mt-1.5`} /></label>
           <label className="flex items-center gap-2 text-xs" data-testid="repo-add-recovery-fee">
             <input type="checkbox" checked={addFee} onChange={(e) => setAddFee(e.target.checked)} />

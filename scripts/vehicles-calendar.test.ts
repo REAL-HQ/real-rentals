@@ -50,12 +50,13 @@ describe("helpers", () => {
   });
   test("server reads no renter details and writes nothing", () => {
     const fn = readFileSync(new URL("../src/lib/vehicles-calendar.functions.ts", import.meta.url), "utf8");
-    expect(fn).toContain('select("vehicle_id,status,start_date,end_date,next_payment_due,weekly_rate,billing_cadence,pause_started_on,pause_resume_on")');
+    expect(fn).toContain('select("id,vehicle_id,application_id,status,start_date,end_date,next_payment_due,weekly_rate,billing_cadence,pause_started_on,pause_resume_on")');
     expect(fn).not.toMatch(/driver_id|drivers/);
-    expect(fn).not.toMatch(/full_name|phone|email|\.(insert|update|upsert|delete)\(/);
+    // VIB-332 (Dolmar): admin bars show the renter's first name, read from applications.full_name. Still read only, no contact details.
+    expect(fn).not.toMatch(/phone|email|\.(insert|update|upsert|delete)\(/);
     const ui = readFileSync(new URL("../src/components/admin/VehiclesCalendar.tsx", import.meta.url), "utf8");
-    expect(ui).toContain("<VehicleCell");
-    expect(ui).toContain("vin: v.vin");
+    // VIB-332: the row shows the AI listing photo thumbnail instead of the shared cell.
+    expect(ui).toContain("<VehicleCardPhoto");
     expect(ui).not.toMatch(/<select/);
   });
 });

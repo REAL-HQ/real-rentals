@@ -38,6 +38,7 @@ import { VEHICLE_COMBOBOX_SELECT } from "@/lib/vehicle-label";
 import { invalidateLedger } from "@/lib/ledger-refresh";
 import { MAX_TOLLS_PER_ENTRY, TOLL_PROCESSING_FEE_CENTS } from "@/lib/toll-processing-fee";
 import { agencyFeeLabel } from "@/lib/pass-through";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /** Plain-words line under the Toll Processing Fee checkbox. */
 function tollFeeHint(p: TollFeePreview | null): string {
@@ -585,7 +586,7 @@ function DeadlineColumn({
     <div className="min-w-0">
       <span className="text-[10px] font-semibold tracking-[0.12em] text-[#9A9AA3]">{label}</span>
       {editing ? (
-        <input
+        <DatePickerInput
           type="date"
           aria-label={label}
           autoFocus
@@ -855,7 +856,7 @@ function AddChargeForm({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <MicroLabel>Agency Deadline</MicroLabel>
-          <input
+          <DatePickerInput
             type="date"
             aria-label="Agency Deadline"
             value={agencyDue}
@@ -869,7 +870,7 @@ function AddChargeForm({
         </div>
         <div>
           <MicroLabel>Pay By</MicroLabel>
-          <input
+          <DatePickerInput
             type="date"
             aria-label="Pay By"
             value={payBy}

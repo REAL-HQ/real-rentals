@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { additionalDriverFieldError, additionalDriverMayDrive, additionalDriverStatusLabel, type AdditionalDriverInput, type AdditionalDriverRow } from "@/lib/additional-drivers";
 import { addStaffAdditionalDriver, approveAdditionalDriver, billAdditionalDriverWeekly, declineAdditionalDriver, listStaffAdditionalDrivers, markAdditionalDriverInsurance, removeAdditionalDriver } from "@/lib/additional-drivers.functions";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const btn = "h-8 rounded-lg border border-border bg-white px-2.5 text-[12px] font-medium text-[#111114] hover:bg-[#F4F4F6]";
 const solid = "h-8 rounded-lg bg-[#111114] px-2.5 text-[12px] font-semibold text-white hover:bg-[#2A2A30] disabled:opacity-50";
@@ -166,7 +167,7 @@ export function AddAdditionalDriverForm({
         <input className={field} value={driver.phone} onChange={(e) => set("phone", e.target.value)} autoComplete="tel" />
       </label>
       <label className="block text-[12px] font-medium text-[#111114]">Date of Birth
-        <input className={field} type="date" value={driver.dob} onChange={(e) => set("dob", e.target.value)} />
+        <DatePickerInput className={field} type="date" value={driver.dob} onChange={(e) => set("dob", e.target.value)} />
       </label>
       <div className="grid grid-cols-2 gap-2">
         <label className="block text-[12px] font-medium text-[#111114]">License Number
@@ -177,7 +178,7 @@ export function AddAdditionalDriverForm({
         </label>
       </div>
       <label className="block text-[12px] font-medium text-[#111114]">License Expiration
-        <input className={field} type="date" value={driver.licenseExpiration} onChange={(e) => set("licenseExpiration", e.target.value)} />
+        <DatePickerInput className={field} type="date" value={driver.licenseExpiration} onChange={(e) => set("licenseExpiration", e.target.value)} />
       </label>
       <label className="block text-[12px] font-medium text-[#111114]">Relationship
         <input className={field} value={driver.relationship} onChange={(e) => set("relationship", e.target.value)} />

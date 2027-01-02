@@ -7,6 +7,7 @@ import { Label } from "@/components/ui/label";
 import { VehicleCombobox, type VehicleComboboxVehicle } from "./VehicleCombobox";
 import { defaultStartForVehicle, futureAssignCheck } from "@/lib/future-assign";
 import { MOVE_FORWARD_LABEL, confirmTermsPaymentSummary, dialogOutstandingBlockers, parseStaffTerms, type StaffTermsState } from "@/lib/staff-terms";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 export type MoveForwardSubmit = (args: { terms: { weekly_rate: string; reservation_fee: string; deposit: string; start_date: string; vehicle_id: string }; retry: boolean; licenseNumber?: string }) => Promise<{ ok: boolean; error?: string; delivery?: string }>;
 
@@ -144,7 +145,7 @@ export function TermsConfirmedControl({
             </div>
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor="mf-start">Start Date</Label>
-              <Input id="mf-start" type="date" value={start} min={chosen?.available_from ?? undefined} aria-invalid={dateError ? true : undefined} className={dateError ? "border-[#DC2626]" : undefined} onChange={(e) => setStart(e.target.value)} />
+              <DatePickerInput id="mf-start" type="date" value={start} min={chosen?.available_from ?? undefined} aria-invalid={dateError ? true : undefined} className={dateError ? "border-[#DC2626]" : undefined} onChange={(e) => setStart(e.target.value)} />
               {dateError ? <p role="alert" data-testid="move-forward-date-error" className="text-[11px] font-medium text-[#DC2626]">{dateError}</p> : null}
             </div>
             <div className="grid min-w-0 gap-1.5">

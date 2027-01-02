@@ -13,6 +13,7 @@ import { listTeamTasksAdmin, createTeamTaskAdmin, setTeamTaskStatusAdmin, type T
 import { TASK_DUE_LABEL, TEAM_TASK_STATUS_LABEL, sortTasks, taskCounts, taskDue, type TeamTask } from "@/lib/team-tasks";
 import { etToday } from "@/lib/money-rules";
 import { fmtDate } from "@/lib/date-format";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type View = "open" | "done" | "all";
 const VIEWS: { id: View; label: string }[] = [
@@ -188,7 +189,7 @@ function AddTaskDialog({ onClose, onSaved }: { onClose: () => void; onSaved: () 
         <div className="space-y-4 text-sm">
           <label className="block text-xs">Title<input value={title} maxLength={200} onChange={(e) => setTitle(e.target.value)} className={`${inputCls} mt-1.5`} data-testid="task-title" /></label>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label className="text-xs">Due Date<input type="date" value={due} onChange={(e) => setDue(e.target.value)} className={`${inputCls} mt-1.5`} /></label>
+            <label className="text-xs">Due Date<DatePickerInput type="date" value={due} onChange={(e) => setDue(e.target.value)} className={`${inputCls} mt-1.5`} /></label>
             <label className="text-xs">Assignee<input value={assignee} maxLength={80} onChange={(e) => setAssignee(e.target.value)} className={`${inputCls} mt-1.5`} /></label>
           </div>
           <div className="text-xs"><div className="mb-1.5">Vehicle</div><VehicleCombobox vehicles={vehicles} value={vehicleId} onChange={setVehicleId} placeholder="None" aria-label="Vehicle" /></div>

@@ -9,6 +9,7 @@ import { etToday } from "@/lib/money-rules";
 import { DEAL_FIELD_LABEL, DEAL_FORM_TYPES, FEE_WAIVER_TYPES, LATE_FEE_CHOICES, WAIVER_MODES, WAIVER_SCOPES, dealDateLabel, fieldsFor, type DealForm, type DealFormLine, type DealPreview } from "@/lib/deal-form";
 import type { FeeWaiverType } from "@/lib/fee-waiver";
 import { previewDeal, saveDeal, type ChargeOption } from "@/lib/deals.functions";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 // New Deal (DESIGN.md section 3): type, the fields that type needs, a Before / After preview from the shared
 // resolver, then Save. The site changes on Save; nothing here touches Stripe.
@@ -162,7 +163,7 @@ export function DealDialog({ open, onOpenChange, rentalId, charges, approvers, s
                   <span className="text-[12px] font-medium text-[#55555E]">Parts</span>
                   {(l.parts ?? []).map((p, k) => (
                     <div key={k} className="grid grid-cols-2 gap-2">
-                      <input className={input} type="date" aria-label="Due" value={p.due} onChange={(e) => setLine(i, { parts: (l.parts ?? []).map((x, j) => (j === k ? { ...x, due: e.target.value } : x)) })} />
+                      <DatePickerInput className={input} type="date" aria-label="Due" value={p.due} onChange={(e) => setLine(i, { parts: (l.parts ?? []).map((x, j) => (j === k ? { ...x, due: e.target.value } : x)) })} />
                       <input className={input} inputMode="decimal" aria-label="Amount" value={p.amount} onChange={(e) => setLine(i, { parts: (l.parts ?? []).map((x, j) => (j === k ? { ...x, amount: e.target.value } : x)) })} />
                     </div>
                   ))}
@@ -179,7 +180,7 @@ export function DealDialog({ open, onOpenChange, rentalId, charges, approvers, s
           <div className="grid gap-3 sm:grid-cols-3">
             <label className="grid gap-1">
               <span className="text-[12px] font-medium text-[#55555E]">Agreed</span>
-              <input className={input} type="date" aria-label="Agreed" value={form.agreedOn} onChange={(e) => setForm((f) => ({ ...f, agreedOn: e.target.value }))} />
+              <DatePickerInput className={input} type="date" aria-label="Agreed" value={form.agreedOn} onChange={(e) => setForm((f) => ({ ...f, agreedOn: e.target.value }))} />
             </label>
             <label className="grid gap-1">
               <span className="text-[12px] font-medium text-[#55555E]">Approved By</span>

@@ -9,6 +9,7 @@ import { CalendarClock, Plus, X, Check, Wrench, Trash2 } from "lucide-react";
 import { StatusPill, EmptyState, MicroLabel } from "./ui";
 import { fmtDate } from "@/lib/date-format";
 import { isOilChangeItem, OIL_CHANGE_REMINDER_WINDOW_MILES } from "@/lib/oil-next-due";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type Schedule = {
   id: string;
@@ -562,7 +563,7 @@ function CompleteForm({
       <div className="grid grid-cols-2 gap-3">
         <div>
           <MicroLabel>Date Performed</MicroLabel>
-          <input
+          <DatePickerInput
             type="date"
             value={performedOn}
             onChange={(e) => setPerformedOn(e.target.value)}

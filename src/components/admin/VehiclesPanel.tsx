@@ -8,6 +8,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { listVehicles } from "@/lib/vehicles-list.functions";
 import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
 import { vehicleCardLines } from "@/lib/vehicle-card-stats";
+import { VehicleGridCard } from "./VehicleGridCard";
 import { KeysTrackerIcons } from "./KeysTrackerIcons";
 import { SpareTrackersPill } from "./SpareTrackersPill";
 import {
@@ -70,6 +71,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type ListState = {
   q?: string;
@@ -206,7 +208,7 @@ function VehicleListCell({
   );
 }
 
-function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
+export function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
   const [editing, setEditing] = useState(false);
   const display = vehicleListDisplayStatus(v);
   const retired = display === "retired";
@@ -265,7 +267,7 @@ function AvailableFromEditor({ v, save, onDone }: { v: VehicleListRow; save: Ava
   return (
     <PopoverContent align="start" className="w-64 bg-white p-3 text-foreground" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} data-testid="available-from-editor">
       <label htmlFor={`af-${v.id}`} className="mb-1 block text-xs font-medium text-muted-foreground">Available From</label>
-      <input
+      <DatePickerInput
         id={`af-${v.id}`}
         type="date"
         value={day}
@@ -343,7 +345,7 @@ function StatusPillMenu({ v, menu, status, name, children, onAvailableFrom }: { 
 }
 
 /** Unlist / Relist / Return To Fleet from a pill. Reuses the existing Unlist dialog and restoreVehicle. */
-type ListingMenu = { onUnlist: () => void; onRelist: () => void; busy?: boolean; status?: StatusChange; availableFrom?: AvailableFromChange };
+export type ListingMenu = { onUnlist: () => void; onRelist: () => void; busy?: boolean; status?: StatusChange; availableFrom?: AvailableFromChange };
 function ListingPillMenu({ v, menu, name, children }: { v: VehicleListRow; menu: ListingMenu; name: string; children: ReactNode }) {
   const display = vehicleListDisplayStatus(v);
   const retired = display === "retired";
@@ -373,7 +375,7 @@ function ListingPillMenu({ v, menu, name, children }: { v: VehicleListRow; menu:
  * An open swap on this car. A signed swap leaves both cars where they were
  * until Complete Swap is pressed on the booking, so say so here and link there.
  */
-function SwapNotice({ v }: { v: VehicleListRow }) {
+export function SwapNotice({ v }: { v: VehicleListRow }) {
   const n = v.swap_notice;
   if (!n) return null;
   const signed = n.status === "signed";
@@ -418,7 +420,7 @@ const READINESS_DOT: Record<ReadinessBand, string> = {
   not_ready: "bg-destructive",
 };
 
-function ReadinessPill({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
+export function ReadinessPill({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
   const gaps = v.readinessGaps ?? [];
   const retired = vehicleListDisplayStatus(v) === "retired";
   const pill = (
@@ -667,8 +669,27 @@ function FleetVehicles({
   function chooseView(next: "list" | "cards" | "due" | "calendar") {
     try { window.localStorage.setItem(VIEW_KEY, next); } catch { /* ignore */ }
     setStoredView(next);
+    // Switching views keeps the scroll position (resetScroll: false), so a page
+    // scrolled down in List or Cards opened Calendar with the stat cards slid
+    // under the sticky page header, clipping their tops and labels. Start each
+    // view at the top so the stat cards are fully visible.
+    window.scrollTo({ top: 0, left: 0 });
     void navigate({ to: "/admin", resetScroll: false, search: listSearch({ view: next }) as any, replace: true });
   }
+  // A restored scroll position (reload or back) can leave the stat cards under
+  // the sticky header on first paint. If they are partly covered, scroll up
+  // just enough to show them in full.
+  useEffect(() => {
+    const id = window.requestAnimationFrame(() => {
+      const cards = document.querySelector<HTMLElement>("[data-testid=" + "vehicle-stat-cards" + "]");
+      if (!cards) return;
+      const sticky = Array.from(document.querySelectorAll<HTMLElement>("div")).find((el) => el.classList.contains("md:sticky") && el.classList.contains("md:top-0")) ?? null;
+      const cover = sticky ? sticky.getBoundingClientRect().bottom : 0;
+      const top = cards.getBoundingClientRect().top;
+      if (window.scrollY > 0 && top < cover) window.scrollBy({ top: top - cover - 8, left: 0 });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [view]);
 
   const topSearch = externalSearch.trim();
   const hasActiveFilters = topSearch !== "" || q !== "" || statusFilter !== "all" || bodyFilter !== "all" || partnerFilter !== "all" || readyFilter !== "all";
@@ -719,8 +740,43 @@ function FleetVehicles({
   const statYear = (cardStats.data?.today ?? "").slice(0, 4);
 
   const cardsGrid = (
-    <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-lg:min-w-0 ${view === "list" ? "md:hidden" : ""}`}>
+    <div className={`grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 max-lg:min-w-0 ${view === "list" ? "md:hidden" : "xl:gap-5"}`}>
       {rows.map((v, index) => {
+        if (view !== "list") {
+          return (
+            <VehicleGridCard
+              key={v.id}
+              v={v}
+              index={rowNumber(index)}
+              name={vehicleCardName(v)}
+              stat={statById.get(v.id)}
+              statYear={statYear}
+              today={cardStats.data?.today ?? easternTodayIso()}
+              reminder={reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
+              renewal={renewalIcon(v.id) ?? renewalPill(v.id)}
+              listingMenu={listingMenu(v)}
+              availabilityMenu={availabilityMenu(v)}
+              openProps={rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))}
+              actions={(
+                <>
+                  <VehicleListingActions
+                    layout="row"
+                    unlisted={v.status === "archived"}
+                    canManage={canManageListing && v.status !== "retired"}
+                    busy={relistingId === v.id}
+                    onUnlist={() => setLifecycle({ v, mode: "archive" })}
+                    onRelist={() => void relist(v)}
+                  />
+                  {v.status === "archived" ? (
+                    <button onClick={() => setLifecycle({ v, mode: "delete" })} aria-label="Delete Permanently" title="Delete Permanently" className="group rounded-md border border-border px-3 py-1.5 text-sm hover:border-real-red">
+                      <Trash2 className="w-3.5 h-3.5 text-muted-foreground group-hover:text-real-red" />
+                    </button>
+                  ) : null}
+                </>
+              )}
+            />
+          );
+        }
         return (
           <div key={v.id} {...rowOpenProps(() => setViewing(v.id), rowHref({ tab: "vehicles", id: v.id }))} className="rounded-2xl bg-soft overflow-hidden cursor-pointer transition-shadow hover:shadow-md max-lg:min-w-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D03020]/40">
             {view !== "list" && <div className="aspect-[4/3] bg-background flex items-center justify-center">

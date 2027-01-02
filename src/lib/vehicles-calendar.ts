@@ -23,7 +23,7 @@ export type CalendarSegment = { kind: Exclude<CalendarKind, "open">; start: numb
 export type CalendarRow = { vehicleId: string; cells: CalendarKind[]; segments: CalendarSegment[]; bookedDays: number };
 export type FleetCalendar = { from: string; days: string[]; rows: CalendarRow[] };
 
-const ymd = (v: unknown): string | null => {
+export const calendarYmd = (v: unknown): string | null => {
   if (typeof v !== "string" || !/^\d{4}-\d{2}-\d{2}/.test(v)) return null;
   if (v.length === 10) return v;
   // Timestamps are read on the Eastern calendar.
@@ -43,7 +43,7 @@ export function buildFleetCalendar(input: {
   rentals: readonly CalendarRental[];
   downtime: readonly CalendarDowntime[];
 }): FleetCalendar {
-  const days = Array.from({ length: Math.max(1, Math.min(62, input.dayCount)) }, (_, i) => addDaysISO(input.from, i));
+  const days = Array.from({ length: Math.max(1, Math.min(92, input.dayCount)) }, (_, i) => addDaysISO(input.from, i));
   const last = days[days.length - 1]!;
   const index = new Map(days.map((d, i) => [d, i]));
   const rows = new Map<string, CalendarKind[]>(input.vehicleIds.map((id) => [id, days.map(() => "open" as CalendarKind)]));
@@ -60,11 +60,11 @@ export function buildFleetCalendar(input: {
   };
   for (const r of input.rentals) {
     const s = String(r.status ?? "").toLowerCase();
-    const start = ymd(r.start_date);
-    if (RESERVED_STATUSES.has(s)) paint(r.vehicle_id, start, ymd(r.end_date) ?? start, "reserved");
-    else if (BOOKED_STATUSES.has(s)) paint(r.vehicle_id, start, s === "active" ? ymd(r.end_date) ?? last : ymd(r.end_date) ?? start, "booked");
+    const start = calendarYmd(r.start_date);
+    if (RESERVED_STATUSES.has(s)) paint(r.vehicle_id, start, calendarYmd(r.end_date) ?? start, "reserved");
+    else if (BOOKED_STATUSES.has(s)) paint(r.vehicle_id, start, s === "active" ? calendarYmd(r.end_date) ?? last : calendarYmd(r.end_date) ?? start, "booked");
   }
-  for (const d of input.downtime) paint(d.vehicle_id, ymd(d.started_at), ymd(d.ended_at) ?? last, "service");
+  for (const d of input.downtime) paint(d.vehicle_id, calendarYmd(d.started_at), calendarYmd(d.ended_at) ?? last, "service");
   return {
     from: input.from,
     days,
@@ -94,8 +94,24 @@ export function dayLabel(day: string, i: number): string {
 }
 
 /** The window: a week back and three weeks ahead, 28 days. */
-export function calendarWindow(today: string, offsetWeeks = 0): { from: string; dayCount: number } {
-  return { from: addDaysISO(today, -7 + offsetWeeks * 7), dayCount: 28 };
+export type CalendarSpan = "2w" | "month" | "quarter";
+export const CALENDAR_SPAN_DAYS: Record<CalendarSpan, number> = { "2w": 14, month: 28, quarter: 91 };
+
+/**
+ * The window: a week back and three weeks ahead, 28 days (Month). Zoom presets
+ * (VIB-332): 2 Weeks shows 3 days back, Quarter 14 days back. anchorShiftDays
+ * moves the whole window, for jumping to a date.
+ */
+export function calendarWindow(today: string, offsetWeeks = 0, span: CalendarSpan = "month", anchorShiftDays = 0): { from: string; dayCount: number } {
+  const back = span === "2w" ? 3 : span === "quarter" ? 14 : 7;
+  return { from: addDaysISO(today, -back + offsetWeeks * 7 + anchorShiftDays), dayCount: CALENDAR_SPAN_DAYS[span] };
+}
+
+/** Days from `today` to `day`, for turning a picked date into a window shift. */
+export function daysBetweenISO(today: string, day: string): number {
+  const a = Date.UTC(Number(today.slice(0, 4)), Number(today.slice(5, 7)) - 1, Number(today.slice(8, 10)));
+  const b = Date.UTC(Number(day.slice(0, 4)), Number(day.slice(5, 7)) - 1, Number(day.slice(8, 10)));
+  return Math.round((b - a) / 86400000);
 }
 
 /**
@@ -132,13 +148,13 @@ const ENDED_STATUSES: ReadonlySet<string> = new Set(["closed", "returned", "comp
 export function rentDueDates(r: OpsRental, from: string, through: string, today: string): string[] {
   if (String(r.status ?? "").toLowerCase() !== "active") return [];
   if (String(r.billing_cadence ?? "weekly").toLowerCase() === "daily") return [];
-  const due = ymd(r.next_payment_due);
+  const due = calendarYmd(r.next_payment_due);
   const weekly = Number(r.weekly_rate ?? 0);
   if (!due || !(weekly > 0)) return [];
-  const start = ymd(r.start_date);
-  const end = ymd(r.end_date);
-  const pauseFrom = ymd(r.pause_started_on);
-  const pauseTo = ymd(r.pause_resume_on);
+  const start = calendarYmd(r.start_date);
+  const end = calendarYmd(r.end_date);
+  const pauseFrom = calendarYmd(r.pause_started_on);
+  const pauseTo = calendarYmd(r.pause_resume_on);
   const lo = [from, today, start ?? from].sort().at(-1)!;
   // Step back from the next due date in whole weeks to the first date on or after lo.
   let d = due;
@@ -180,21 +196,21 @@ export function buildOpsEvents(input: {
   const label = (t: OpsEventType) => OPS_EVENT_TYPES.find((x) => x.id === t)!.label;
   for (const r of input.rentals) {
     const s = String(r.status ?? "").toLowerCase();
-    const start = ymd(r.start_date);
+    const start = calendarYmd(r.start_date);
     if (PICKUP_STATUSES.has(s)) add(r.vehicle_id, start, "pickup", label("pickup"));
-    const end = ymd(r.end_date);
+    const end = calendarYmd(r.end_date);
     if (end && (ENDED_STATUSES.has(s) || s === "active")) add(r.vehicle_id, end, "return", label("return"));
     for (const d of rentDueDates(r, from, through, input.today)) add(r.vehicle_id, d, "rent_due", label("rent_due"));
   }
   for (const v of input.vehicles) {
-    add(v.id, ymd(v.registration_expires_on), "registration", label("registration"));
-    const af = ymd(v.available_from);
+    add(v.id, calendarYmd(v.registration_expires_on), "registration", label("registration"));
+    const af = calendarYmd(v.available_from);
     if (af && af >= input.today) add(v.id, af, "available", label("available"));
   }
   for (const m of input.schedules) {
     if (m.is_active === false) continue;
     const item = typeof m.item === "string" && m.item.trim() ? m.item.trim() : "";
-    add(m.vehicle_id, ymd(m.next_due_on), "service_due", item ? label("service_due") + " · " + item : label("service_due"));
+    add(m.vehicle_id, calendarYmd(m.next_due_on), "service_due", item ? label("service_due") + " · " + item : label("service_due"));
   }
   const order = new Map(OPS_EVENT_TYPES.map((t, i) => [t.id, i]));
   return out.sort((a, b) => a.day - b.day || order.get(a.type)! - order.get(b.type)!);

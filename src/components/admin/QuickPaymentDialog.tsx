@@ -18,6 +18,7 @@ import {
   type QuickPaymentMethod,
   type QuickPaymentType,
 } from "@/lib/quick-payment";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type DriverOption = { id: string; full_name: string | null; vehicle_id?: string | null; weekly_rent?: number | null; status?: string | null; email?: string | null; phone?: string | null };
 
@@ -165,7 +166,7 @@ export function QuickPaymentDialog({
               </label>
               <label className="text-xs">
                 Date
-                <input type="date" max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={`${inputCls} mt-1.5`} data-testid="quick-payment-date" />
+                <DatePickerInput type="date" max={today} value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={`${inputCls} mt-1.5`} data-testid="quick-payment-date" />
               </label>
             </div>
             <div className="text-xs">

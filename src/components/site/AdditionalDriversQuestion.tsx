@@ -2,6 +2,7 @@ import { useState } from "react";
 import { FileUploader } from "@/components/FileUploader";
 import { uploadApplicantFile } from "@/lib/applicant-upload";
 import { additionalDriverAgeBlock, type AdditionalDriverInput } from "@/lib/additional-drivers";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const empty = (): AdditionalDriverInput => ({
   name: "", email: "", phone: "", dob: "", licenseNumber: "", licenseState: "", licenseExpiration: "", licensePhotoPath: null, relationship: "", smsConsent: false,
@@ -56,14 +57,14 @@ export function AdditionalDriversQuestion({
           <input className="w-full min-h-11 rounded-lg border border-border px-3 text-base" placeholder="Email" value={driver.email} onChange={(e) => commit(drivers.map((d, i) => i === index ? { ...d, email: e.target.value } : d), true)} />
           <input className="w-full min-h-11 rounded-lg border border-border px-3 text-base" placeholder="Phone" value={driver.phone} onChange={(e) => commit(drivers.map((d, i) => i === index ? { ...d, phone: e.target.value } : d), true)} />
           <label className="block text-xs text-muted-foreground">Date of Birth
-            <input type="date" className="mt-1 w-full min-h-11 rounded-lg border border-border px-3 text-base" value={driver.dob} onChange={(e) => commit(drivers.map((d, i) => i === index ? { ...d, dob: e.target.value } : d), true)} />
+            <DatePickerInput type="date" className="mt-1 w-full min-h-11 rounded-lg border border-border px-3 text-base" value={driver.dob} onChange={(e) => commit(drivers.map((d, i) => i === index ? { ...d, dob: e.target.value } : d), true)} />
           </label>
           <div className="grid grid-cols-[1fr_4rem] gap-2">
             <input className="min-h-11 rounded-lg border border-border px-3 text-base" placeholder="License number" value={driver.licenseNumber} onChange={(e) => commit(drivers.map((d, i) => i === index ? { ...d, licenseNumber: e.target.value } : d), true)} />
             <input className="min-h-11 rounded-lg border border-border px-3 text-base" placeholder="State" maxLength={2} value={driver.licenseState} onChange={(e) => commit(drivers.map((d, i) => i === index ? { ...d, licenseState: e.target.value.toUpperCase() } : d), true)} />
           </div>
           <label className="block text-xs text-muted-foreground">License Expiration
-            <input type="date" className="mt-1 w-full min-h-11 rounded-lg border border-border px-3 text-base" value={driver.licenseExpiration} onChange={(e) => commit(drivers.map((d, i) => i === index ? { ...d, licenseExpiration: e.target.value } : d), true)} />
+            <DatePickerInput type="date" className="mt-1 w-full min-h-11 rounded-lg border border-border px-3 text-base" value={driver.licenseExpiration} onChange={(e) => commit(drivers.map((d, i) => i === index ? { ...d, licenseExpiration: e.target.value } : d), true)} />
           </label>
           <input className="w-full min-h-11 rounded-lg border border-border px-3 text-base" placeholder="Relationship to you" value={driver.relationship} onChange={(e) => commit(drivers.map((d, i) => i === index ? { ...d, relationship: e.target.value } : d), true)} />
           <FileUploader

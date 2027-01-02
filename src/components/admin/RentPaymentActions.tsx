@@ -7,6 +7,7 @@ import { MANUAL_METHODS, easternParts, money } from "@/lib/rent-reminders";
 import { recordRentPayment, waiveLateFee, type RentalLateFeeStatus } from "@/lib/rent-reminders.functions";
 import { capRentalLateFees } from "@/lib/late-fee-forgiveness.functions";
 import { invalidateLedger } from "@/lib/ledger-refresh";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 // Active Rentals → Record Payment (manual payers only) and Waive Late Fee.
 // Neither sends a message or charges a card.
@@ -72,7 +73,7 @@ export function RecordPaymentDialog({
             </AppSelect>
           </Field>
           <Field label="Reference"><input className={input} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Confirmation Or Note" aria-label="Reference" /></Field>
-          <Field label="Date Paid"><input className={input} type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} aria-label="Date Paid" /></Field>
+          <Field label="Date Paid"><DatePickerInput className={input} type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} aria-label="Date Paid" /></Field>
         </div>
         <DialogFooter>
           <button type="button" className={secondary} onClick={() => onOpenChange(false)}>Cancel</button>
@@ -143,7 +144,7 @@ export function WaiveLateFeeDialog({
             </AppSelect>
           </Field>
           {mode === "date" ? (
-            <Field label="Through"><input type="date" className={input} value={throughDate} min={dueDate ?? undefined} onChange={(e) => setThroughDate(e.target.value)} aria-label="Through Date" /></Field>
+            <Field label="Through"><DatePickerInput type="date" className={input} value={throughDate} min={dueDate ?? undefined} onChange={(e) => setThroughDate(e.target.value)} aria-label="Through Date" /></Field>
           ) : null}
           {mode === "cap" ? (
             <Field label="Days"><input type="number" min={0} max={30} step={1} className={input} value={capDays} onChange={(e) => setCapDays(e.target.value)} aria-label="Cap Days" /></Field>

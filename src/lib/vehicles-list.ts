@@ -50,6 +50,8 @@ export type VehicleListRow = {
   photo: string | null;
   /** Lead original in the private staff gallery; never a public photo URL. */
   thumbnailPath?: string | null;
+  /** First AI listing photo (vehicle_media provenance ai_generated) in vehicles.photos; null when the car has none. */
+  aiPhotoPath?: string | null;
   on_rent: boolean;
   /** vehicles.available_from, for the upcoming pill. Absent before the migration. */
   available_from?: string | null;

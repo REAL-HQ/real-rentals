@@ -24,6 +24,7 @@ import {
   UploadDropzone,
   inputCls,
 } from "./modal";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type Track = Awaited<ReturnType<typeof getVehicleMaintenanceTrack>>;
 const todayIso = () => etToday();
@@ -254,7 +255,7 @@ function NextDueDialog({
             ) : null}
           </Field>
           <Field label="Next Due Date">
-            <input
+            <DatePickerInput
               type="date"
               className={inputCls}
               value={date}
@@ -353,7 +354,7 @@ function MonthlyDialog({
       <ModalBody>
         <FormGrid cols={2}>
           <Field label="Last Done">
-            <input
+            <DatePickerInput
               type="date"
               max={todayIso()}
               className={inputCls}
@@ -362,7 +363,7 @@ function MonthlyDialog({
             />
           </Field>
           <Field label="Next Due">
-            <input
+            <DatePickerInput
               type="date"
               className={inputCls}
               value={nextDue}

@@ -9,6 +9,7 @@ import { sendUpdatedAgreement } from "@/lib/rental-amendment.functions";
 import { AMENDMENT_RATE_MAX, AMENDMENT_RATE_MIN } from "@/lib/rental-amendment";
 import { useDnc } from "@/components/admin/DncGuard";
 import { STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const CONSENT_CHANNELS = [
   { value: "sms", label: "Text Message" },
@@ -120,7 +121,7 @@ export function UpdatedAgreementDialog({
         </div>
         <label className="block">
           <span className={label}>Effective Date</span>
-          <input type="date" value={effective} onChange={(e) => setEffective(e.target.value)} className={input} data-testid="amend-effective-date" />
+          <DatePickerInput type="date" value={effective} onChange={(e) => setEffective(e.target.value)} className={input} data-testid="amend-effective-date" />
           <span className="mt-1 block text-[12px] text-[#77777F]">Leave blank for the next rent week. Never earlier than today. If they sign later, it starts with the next rent week after signing.</span>
         </label>
         <label className="block">

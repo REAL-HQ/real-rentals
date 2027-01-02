@@ -47,7 +47,7 @@ describe("revenueMonthOf", () => {
 describe("Payments calendar label", () => {
   const src = readFileSync(new URL("../src/components/admin/accounting/WeekCalendar.tsx", import.meta.url), "utf8");
   test("the date label opens the month/year popover and Prev, Next and Today stay", () => {
-    expect(src).toContain("<MonthJumpPicker");
+    expect(src).toContain("<DateNav");
     expect(src).toContain("onJump={(next) => setDay(next)}");
     expect(src).toContain('data-testid="week-calendar-prev"');
     expect(src).toContain('data-testid="week-calendar-next"');
