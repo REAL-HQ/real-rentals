@@ -128,6 +128,8 @@ export type ActivationReadiness = {
   /** A recorded "Insurance Declined" decision: the insurance steps are settled, never verified. */
   insuranceDecision?: InsuranceDecisionFact;
   vehicleId: string | null;
+  /** vehicles.available_from of the chosen car, for the Start Date minimum. */
+  availableFrom?: string | null;
   suggestedWeeklyRate: number | null;
   suggestedDeposit: number | null;
   /** Odometer from the latest passed pre-delivery inspection — prefills Pickup Mileage (same observation, never duplicated). */

@@ -21,6 +21,8 @@ import {
   chargeKindOf,
   coveredRentIds,
   money,
+  collectedFullInRange,
+  collectedRevenueInRange,
   paymentNet,
   rentalLedger,
   scheduledRent,
@@ -167,6 +169,8 @@ export type WeekCalendar = {
     collectedByKind: Record<ChargeKind, number>;
     /** Cash actually received in the week by paid date, through today, including pass-through principal. */
     cashReceived: number;
+    /** Toll, citation and ticket principal inside collected: calendar cash minus the same cash counted as revenue. */
+    collectedPassThrough: number;
     cashByKind: Record<ChargeKind, number>;
   };
 };
@@ -656,6 +660,23 @@ export function shiftRevenueAnchor(span: RevenueSpan, anchor: string, direction:
   return new Date(Date.UTC(year, month, Math.min(d!, last))).toISOString().slice(0, 10);
 }
 
+/**
+ * Anchor day after picking a month in the Payments calendar month/year popover.
+ * Month mode shows that month, week mode shows the week that contains its 1st
+ * (the first week of that month), and day mode shows the 1st.
+ */
+export function revenueMonthJumpAnchor(year: number, month: number): string {
+  const y = Math.trunc(year);
+  const m = Math.min(12, Math.max(1, Math.trunc(month)));
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-01`;
+}
+
+/** Year and month (1 to 12) of a YYYY-MM-DD day. */
+export function revenueMonthOf(day: string): { year: number; month: number } {
+  const [y, m] = day.split("-").map(Number);
+  return { year: y ?? 0, month: m ?? 1 };
+}
+
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
 const WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 
@@ -849,6 +870,8 @@ export function buildRangeCalendar(input: {
   for (const x of cash) cashByKind[x.kind] = money(cashByKind[x.kind] + x.amount);
   const remaining = money(days.reduce((t, d) => t + d.remaining, 0));
   const cashTotal = money(CHARGE_KINDS.reduce((t, k) => t + cashByKind[k], 0));
+  // Pass-through principal in that cash, the same rows and paid days as the Payments Collected card's tolls line.
+  const collectedPassThrough = money(Math.max(0, collectedFullInRange(payments, from, cashThrough).total - collectedRevenueInRange(payments, from, cashThrough, input.passThrough).total));
   // Collected is cash in the period, the same window as Payments Collected.
   // Projected is that cash plus what is still owed, so the three totals add up.
   const projected = money(cashTotal + remaining);
@@ -866,6 +889,7 @@ export function buildRangeCalendar(input: {
       projectedByKind,
       collectedByKind,
       cashReceived: cashTotal,
+      collectedPassThrough,
       cashByKind,
     },
   };

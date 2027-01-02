@@ -14,6 +14,7 @@ import {
   expenseSubtabsFor,
   overviewSource,
   resolveAccountingState,
+  accountingViewReadsPnl,
   type AccountingView,
   type ExpenseSubtab,
   type ReportView,
@@ -178,6 +179,10 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
   const q = search.q ?? "";
   const keys = filtersFor({ view: state.view, sub: state.view === "payments" ? (search.sub ?? null) : state.sub }, source);
   const kpiKeys = kpiFilterKeys(state, source);
+  // Payments, Performance, Pricing and ROI show no P&L cards, toolbar or report, so they never start the
+  // P&L read (live Stripe charges, invoice payments and fees for the URL period) or the toll totals read.
+  // Those reads used to run on every Earnings tab and slowed the tab's own reads (Dolmar t1527u, Jan 1 2027).
+  const pnlOnView = accountingViewReadsPnl(state.view, paymentsOps);
   const ledgerView = state.view === "expenses" && (state.sub ?? "ledger") === "ledger";
   // Ticket and Fees are ledger categories. Owner P&L has no such expense category.
   const ledgerOnlyCategory = ledgerView && (filters.category === "ticket" || filters.category === "fees");
@@ -229,7 +234,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
     day,
     collectLines: true,
     refreshTick: moneyTick,
-  }, source === "owner_pnl" && !ownerFuture);
+  }, source === "owner_pnl" && !ownerFuture && pnlOnView);
   const outlookLive = useEarningsOutlook(ownerOverview, day, moneyTick);
   const shownPair = useShownPair({ key: ownerRead.key, pnl: ownerRead.view, outlook: outlookLive.data }, ownerRead.refreshing || outlookLive.refreshing);
   const owner = { ...ownerRead, view: shownPair.pnl };
@@ -258,7 +263,7 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
     today: day,
     fleetGoalCents: savedGoal == null ? null : Math.round(savedGoal * 100),
   } : undefined;
-  const vplRead = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl");
+  const vplRead = useVehiclePl(days?.from ?? null, days?.through ?? null, source === "vehicle_pl" && pnlOnView);
   // Manager Overview leaves purchase costs out of Expenses and Profit. The Expenses tab keeps them.
   const vpl = source === "vehicle_pl" && state.view === "overview"
     ? {
@@ -412,13 +417,13 @@ export function AccountingPanel({ tier, search, reservationDepositEnabled = fals
   const tollScope = JSON.stringify({ from: days?.from ?? null, through: tollThrough, vehicle: tollVehicle });
   const [tollRead, setTollRead] = useState<{ key: string; cents: number | null; byDay: Record<string, number> | null; byMonth: Record<string, number> | null } | null>(null);
   useEffect(() => {
-    if (source !== "owner_pnl") return;
+    if (source !== "owner_pnl" || !pnlOnView) return;
     let cancelled = false;
     readTolls({ data: { from: days?.from ?? null, through: tollThrough, vehicleId: tollVehicle || null } })
       .then((page) => { if (!cancelled) setTollRead({ key: tollScope, cents: page?.tollsCents ?? null, byDay: page?.tollsByDay ?? null, byMonth: page?.tollsByMonth ?? null }); })
       .catch(() => { if (!cancelled) setTollRead({ key: tollScope, cents: null, byDay: null, byMonth: null }); });
     return () => { cancelled = true; };
-  }, [source, tollScope, refreshKey, readTolls, moneyTick]);
+  }, [source, pnlOnView, tollScope, refreshKey, readTolls, moneyTick]);
   const tollsNow = tollRead && tollRead.key === tollScope ? tollRead : null;
   // ---- Earnings > Overview: ONE set of figures (lib/earnings-metrics.ts) for the headline, the cards, the chart
   // overlay, By Vehicle and every other pill.

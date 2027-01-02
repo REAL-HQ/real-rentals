@@ -478,6 +478,11 @@ export function VehicleEditorDrawer({
                 options={VEHICLE_STATUSES.map((s) => ({ value: s.value, label: s.label }))}
                 hint="Taking a car out of the fleet is refused while a rental is active."
               />
+              <DateInput
+                label="Available From"
+                value={day("available_from")}
+                onChange={(x) => set("identity", "available_from", x)}
+              />
               <NumberField
                 label="Odometer"
                 value={num("current_odometer")}

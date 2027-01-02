@@ -46,6 +46,8 @@ export type VehicleListRow = {
   /** Lead original in the private staff gallery; never a public photo URL. */
   thumbnailPath?: string | null;
   on_rent: boolean;
+  /** vehicles.available_from, for the upcoming pill. Absent before the migration. */
+  available_from?: string | null;
   /** Where this car sits on the two gates the fleet is actually judged by. */
   readiness: ReadinessBand;
   /** What is missing, named — so the list can say WHY, not just "not ready". */
