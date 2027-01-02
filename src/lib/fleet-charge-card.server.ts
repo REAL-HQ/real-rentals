@@ -12,7 +12,7 @@
  *   a repeat while the first call is still running (or never finished) is refused (409 in_progress).
  * - Never retries a decline. A declined row stays owed (failed); only a new call with a NEW
  *   idempotency key tries again.
- * - Max FLEET_CHARGE_MAX_DOLLARS per call (the total billed, pass-through included).
+ * - No per-call maximum (removed Jan 2, 2027 at Dolmar's request; collections can be larger).
  * - A new charge matching a row already paid on the rental in the last 7 days (same type and
  *   amount) is refused unless allow_repeat is true. An existing row must be open and its owed
  *   amount must equal `amount`.
@@ -28,8 +28,6 @@ import { cleanText, fleetAdmin, fleetAudit, fleetJson, fleetRequestBody, idempot
 import { addDays, etToday } from "@/lib/money-rules";
 
 export const FLEET_CARD_CHARGES_KEY = "fleet_card_charges";
-/** Largest total FLEET may charge in one call, in dollars. */
-export const FLEET_CHARGE_MAX_DOLLARS = 1000;
 export const FLEET_CHARGE_TYPES = ["rent", "late_fee", "toll", "ticket", "damage", "cleaning", "fuel", "fee", "other"] as const;
 export type FleetChargeType = (typeof FLEET_CHARGE_TYPES)[number];
 
@@ -161,10 +159,7 @@ export async function handleFleetChargeCard(request: Request, deps: FleetChargeD
     else if (body.our_fee == null || body.our_fee === "" || !Number.isFinite(Number(body.our_fee)) || Number(body.our_fee) < 0)
       return fleetJson(400, { ok: false, error: 'our_fee is required for a new toll or ticket: our fee in dollars (0 allowed), or "default" for the agreement\'s fee. amount is the pass-through only.' });
     else ourFee = r2(Number(body.our_fee));
-    if (amount + (ourFee ?? 0) > FLEET_CHARGE_MAX_DOLLARS)
-      return fleetJson(400, { ok: false, error: `The total is over the $${FLEET_CHARGE_MAX_DOLLARS} per-call limit. Ask staff to charge it.` });
   }
-  if (amount > FLEET_CHARGE_MAX_DOLLARS) return fleetJson(400, { ok: false, error: `amount is over the $${FLEET_CHARGE_MAX_DOLLARS} per-call limit. Ask staff to charge it.` });
   const envName = String(body.environment ?? "live") === "sandbox" ? "sandbox" : "live";
   const allowRepeat = body.allow_repeat === true;
 
@@ -276,7 +271,6 @@ export async function handleFleetChargeCard(request: Request, deps: FleetChargeD
       });
       if (!logged.ok) return finish(400, { ok: false, status: "not_recorded", error: logged.error });
       billed = r2(logged.billed);
-      if (billed > FLEET_CHARGE_MAX_DOLLARS) return finish(400, { ok: false, status: "over_limit", error: `The total $${billed.toFixed(2)} is over the $${FLEET_CHARGE_MAX_DOLLARS} limit. The charge is logged as owed; ask staff to collect it.`, payment_id: logged.payment_id });
       const { data: fresh } = await admin.from("payments").select("id, status, amount, balance_due, attempt_count, stripe_invoice_id").eq("id", logged.payment_id).maybeSingle();
       if (!fresh) return finish(500, { ok: false, status: "not_recorded", error: "The toll was logged but its payment row could not be read. Nothing was charged." });
       if (fresh.status === "paid") return finish(409, { ok: false, status: "already_paid", error: "That toll reference is already paid. Nothing was charged.", payment_id: fresh.id });
