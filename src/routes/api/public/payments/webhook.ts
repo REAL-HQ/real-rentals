@@ -1181,6 +1181,39 @@ async function settleLateFeeAddonInvoice(invoice: any, receipts: ReturnType<type
   return true;
 }
 
+/**
+ * Before a paid rent invoice closes its row: late fees on that row beyond what the invoice
+ * itself billed move to one open late_fee row (same rental, same rent week), so the rent row
+ * is paid and the unpaid fee is still owed. Once per row (marker late_fee_split:<row id>).
+ * When the add-on invoice is paid, settleLateFeeAddonInvoice marks that row paid.
+ */
+async function splitUncollectedLateFees(admin: any, invoice: any, coveredFees: number): Promise<void> {
+  const rows = must(await admin.from('payments').select('id, rental_id, driver_id, vehicle_id, type, status, late_fees, due_date')
+    .eq('stripe_invoice_id', invoice.id).neq('status', 'paid').neq('status', 'refunded')).data ?? [];
+  const { uncollectedLateFees } = await import('@/lib/webhook-rental-sync');
+  for (const row of rows as any[]) {
+    if (['void', 'waived'].includes(String(row.status ?? '')) || !row.rental_id) continue;
+    const fee = uncollectedLateFees(row.late_fees, coveredFees);
+    if (fee <= 0) continue;
+    const marker = `late_fee_split:${row.id}`;
+    const prior = must(await admin.from('payments').select('id, notes').eq('rental_id', row.rental_id).eq('type', 'late_fee')).data ?? [];
+    if ((prior as any[]).some((p) => String(p.notes ?? '').includes(marker))) continue;
+    must(await admin.from('payments').insert({
+      rental_id: row.rental_id,
+      driver_id: row.driver_id ?? null,
+      vehicle_id: row.vehicle_id ?? null,
+      type: 'late_fee',
+      reason: 'Late Fee',
+      amount: fee,
+      late_fees: 0,
+      balance_due: fee,
+      status: 'overdue',
+      due_date: row.due_date ?? null,
+      notes: `Late fees for the ${row.due_date ?? ''} rent week, still owed after Stripe invoice ${invoice.number ?? invoice.id} paid the rent. ${marker}`,
+    }));
+  }
+}
+
 /** payment_intent.succeeded for a late-fee add-on invoice: settle it the same way. Never throws. */
 async function settleLateFeeAddonFromIntent(pi: any, env: StripeEnv): Promise<void> {
   try {
@@ -1373,6 +1406,10 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   // subscription: stored without notices; activation attaches it later.
   if (!notify || !rental) return;
 
+  // A rent-only invoice paid while its row still holds a late fee the invoice did not bill
+  // (the fee is on a separate add-on invoice): the rent is paid, the fee stays owed on its own
+  // open late_fee row, never hidden by a $0 balance (Damon Sykes, Jan 2 2027).
+  if (status === 'paid') await splitUncollectedLateFees(admin, invoice, lateFees);
   const patch = status === 'paid'
     ? { status: 'paid', paid_date: paidDateOf(invoice, receipts) ?? today(), balance_due: 0, amount, late_fees: lateFees, failure_reason: null, stripe_paid_at: receipts.stripe_paid_at, ...(receipts.stripe_payment_intent_id ? { stripe_payment_intent_id: receipts.stripe_payment_intent_id } : {}), ...(receipts.stripe_charge_id ? { stripe_charge_id: receipts.stripe_charge_id } : {}), ...(outOfBand ? { notified_status: 'paid' } : {}) }
     // attempt_count is ours (collectRows' idempotency keys); Stripe's invoice retry count never
