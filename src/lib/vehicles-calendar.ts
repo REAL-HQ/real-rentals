@@ -97,3 +97,111 @@ export function dayLabel(day: string, i: number): string {
 export function calendarWindow(today: string, offsetWeeks = 0): { from: string; dayCount: number } {
   return { from: addDaysISO(today, -7 + offsetWeeks * 7), dayCount: 28 };
 }
+
+/**
+ * Ops Calendar events (VIB-326, Jan 2 2027): one-day markers on the Fleet
+ * Calendar for Pickup, Return, Rent Due, Registration Expires, Service Due
+ * and Available. Read only and pure. Renter names never appear. A type
+ * shows (and gets a filter chip) only when it has at least one event in the
+ * window.
+ */
+export type OpsEventType = "pickup" | "return" | "rent_due" | "registration" | "service_due" | "available";
+export const OPS_EVENT_TYPES: readonly { id: OpsEventType; label: string; color: string }[] = [
+  { id: "pickup", label: "Pickup", color: "#15803D" },
+  { id: "return", label: "Return", color: "#475569" },
+  { id: "rent_due", label: "Rent Due", color: "#1D4ED8" },
+  { id: "registration", label: "Registration Expires", color: "#7C3AED" },
+  { id: "service_due", label: "Service Due", color: "#DC2626" },
+  { id: "available", label: "Available", color: "#A16207" },
+];
+export type OpsRental = CalendarRental & {
+  next_payment_due?: unknown;
+  weekly_rate?: unknown;
+  billing_cadence?: unknown;
+  pause_started_on?: unknown;
+  pause_resume_on?: unknown;
+};
+export type OpsVehicle = { id?: unknown; registration_expires_on?: unknown; available_from?: unknown };
+export type OpsSchedule = { vehicle_id?: unknown; next_due_on?: unknown; item?: unknown; is_active?: unknown };
+export type OpsEvent = { vehicleId: string; day: number; type: OpsEventType; title: string };
+
+const PICKUP_STATUSES: ReadonlySet<string> = new Set(["active", "closed", "returned", "completed", "reserved", "on_hold", "pending_reservation"]);
+const ENDED_STATUSES: ReadonlySet<string> = new Set(["closed", "returned", "completed"]);
+
+/** Weekly rent dates from rentals.next_payment_due, today onward, skipping a pause. */
+export function rentDueDates(r: OpsRental, from: string, through: string, today: string): string[] {
+  if (String(r.status ?? "").toLowerCase() !== "active") return [];
+  if (String(r.billing_cadence ?? "weekly").toLowerCase() === "daily") return [];
+  const due = ymd(r.next_payment_due);
+  const weekly = Number(r.weekly_rate ?? 0);
+  if (!due || !(weekly > 0)) return [];
+  const start = ymd(r.start_date);
+  const end = ymd(r.end_date);
+  const pauseFrom = ymd(r.pause_started_on);
+  const pauseTo = ymd(r.pause_resume_on);
+  const lo = [from, today, start ?? from].sort().at(-1)!;
+  // Step back from the next due date in whole weeks to the first date on or after lo.
+  let d = due;
+  while (d > lo) d = addDaysISO(d, -7);
+  while (d < lo) d = addDaysISO(d, 7);
+  const out: string[] = [];
+  for (let i = 0; i < 20 && d <= through; i++, d = addDaysISO(d, 7)) {
+    if (end && d > end) break;
+    if (pauseFrom && d >= pauseFrom && (!pauseTo || d < pauseTo)) continue;
+    out.push(d);
+  }
+  return out;
+}
+
+export function buildOpsEvents(input: {
+  today: string;
+  days: readonly string[];
+  vehicleIds: readonly string[];
+  rentals: readonly OpsRental[];
+  vehicles: readonly OpsVehicle[];
+  schedules: readonly OpsSchedule[];
+}): OpsEvent[] {
+  const index = new Map(input.days.map((d, i) => [d, i]));
+  const from = input.days[0]!;
+  const through = input.days[input.days.length - 1]!;
+  const wanted = new Set(input.vehicleIds);
+  const out: OpsEvent[] = [];
+  const seen = new Set<string>();
+  const add = (vid: unknown, day: string | null, type: OpsEventType, title: string) => {
+    const vehicleId = String(vid ?? "");
+    if (!day || !wanted.has(vehicleId)) return;
+    const i = index.get(day);
+    if (i == null) return;
+    const key = vehicleId + "|" + i + "|" + type;
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push({ vehicleId, day: i, type, title });
+  };
+  const label = (t: OpsEventType) => OPS_EVENT_TYPES.find((x) => x.id === t)!.label;
+  for (const r of input.rentals) {
+    const s = String(r.status ?? "").toLowerCase();
+    const start = ymd(r.start_date);
+    if (PICKUP_STATUSES.has(s)) add(r.vehicle_id, start, "pickup", label("pickup"));
+    const end = ymd(r.end_date);
+    if (end && (ENDED_STATUSES.has(s) || s === "active")) add(r.vehicle_id, end, "return", label("return"));
+    for (const d of rentDueDates(r, from, through, input.today)) add(r.vehicle_id, d, "rent_due", label("rent_due"));
+  }
+  for (const v of input.vehicles) {
+    add(v.id, ymd(v.registration_expires_on), "registration", label("registration"));
+    const af = ymd(v.available_from);
+    if (af && af >= input.today) add(v.id, af, "available", label("available"));
+  }
+  for (const m of input.schedules) {
+    if (m.is_active === false) continue;
+    const item = typeof m.item === "string" && m.item.trim() ? m.item.trim() : "";
+    add(m.vehicle_id, ymd(m.next_due_on), "service_due", item ? label("service_due") + " · " + item : label("service_due"));
+  }
+  const order = new Map(OPS_EVENT_TYPES.map((t, i) => [t.id, i]));
+  return out.sort((a, b) => a.day - b.day || order.get(a.type)! - order.get(b.type)!);
+}
+
+/** Types with at least one event, in display order: only these get a chip. */
+export function presentOpsTypes(events: readonly OpsEvent[]): OpsEventType[] {
+  const have = new Set(events.map((e) => e.type));
+  return OPS_EVENT_TYPES.filter((t) => have.has(t.id)).map((t) => t.id);
+}
