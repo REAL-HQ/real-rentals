@@ -1099,8 +1099,20 @@ async function settleLateFeeAddonInvoice(invoice: any, receipts: ReturnType<type
   const admin: any = getSupabase();
   const invoiceId = String(invoice.id);
   const targetId = sync.lateFeeAddonTargetRow(invoice);
+  const TARGET_COLS = 'id, rental_id, driver_id, vehicle_id, type, status, amount, late_fees, balance_due, due_date, notes, stripe_invoice_id';
   let target: any = null;
-  if (targetId) target = must(await admin.from('payments').select('id, rental_id, driver_id, vehicle_id, status, amount, late_fees, balance_due, due_date, notes').eq('id', targetId).maybeSingle()).data ?? null;
+  if (targetId) target = must(await admin.from('payments').select(TARGET_COLS).eq('id', targetId).maybeSingle()).data ?? null;
+  // Add-on invoices made by invoice-sync carry no payment_row, only rental_id and due_date
+  // (Damon Sykes WTQPN3BV-0018, Jan 2 2027). Find the row that holds the fee by rental and the
+  // rent week it belongs to, so the paid fee comes off that row instead of staying owed.
+  if (!target) {
+    const rid = sync.lateFeeAddonRentalId(invoice) ?? matchedRentalId;
+    const due = sync.lateFeeAddonDueDate(invoice);
+    if (rid && due) {
+      const rows = must(await admin.from('payments').select(TARGET_COLS).eq('rental_id', rid).eq('due_date', due)).data ?? [];
+      target = sync.pickLateFeeAddonTarget(rows, invoiceId);
+    }
+  }
   const rentalId = target?.rental_id ?? sync.lateFeeAddonRentalId(invoice) ?? matchedRentalId;
   if (!rentalId) {
     console.error('[payments] late fee add-on invoice has no rental', invoiceId);
@@ -1109,6 +1121,25 @@ async function settleLateFeeAddonInvoice(invoice: any, receipts: ReturnType<type
   const paid = sync.lateFeeAddonPaidDollars(invoice);
   const existing = must(await admin.from('payments').select('id').eq('stripe_invoice_id', invoiceId).limit(1)).data ?? [];
   const marker = `late_fee_addon:${invoiceId}`;
+  // The fee already sits on its own open late_fee row (split off when its rent was paid first):
+  // that row is the fee, so it becomes paid. No second row, so the fee is counted once.
+  if (target && String(target.type ?? '') === 'late_fee') {
+    if (!existing.length && !['paid', 'refunded', 'void', 'waived'].includes(String(target.status ?? ''))) {
+      const owed = Math.max(0, Number(target.balance_due ?? target.amount ?? 0));
+      const left = Math.max(0, Math.round((owed - paid) * 100) / 100);
+      must(await admin.from('payments').update({
+        balance_due: left,
+        ...(left <= 0.004 ? { status: 'paid', notified_status: 'paid', paid_date: paidDateOf(invoice, receipts) ?? today() } : {}),
+        notes: `${String(target.notes ?? '').trim()} [${marker} paid ${paid.toFixed(2)}]`.trim().slice(0, 2000),
+        stripe_invoice_id: invoiceId,
+        stripe_invoice_number: invoice.number ?? null,
+        ...(receipts.stripe_payment_intent_id ? { stripe_payment_intent_id: receipts.stripe_payment_intent_id } : {}),
+        ...(receipts.stripe_charge_id ? { stripe_charge_id: receipts.stripe_charge_id } : {}),
+      }).eq('id', target.id).neq('status', 'paid').neq('status', 'refunded'));
+    }
+    await refreshPaymentStatusFromLedger(admin, rentalId);
+    return true;
+  }
   if (!existing.length) {
     const rental = must(await admin.from('rentals').select('application_id, vehicle_id').eq('id', rentalId).maybeSingle()).data;
     const ins = await admin.from('payments').insert({

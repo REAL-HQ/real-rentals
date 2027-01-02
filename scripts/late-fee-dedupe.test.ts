@@ -250,3 +250,51 @@ describe("webhook: a failed late-fee add-on invoice never becomes a rent row", (
     expect(rows[0]).toMatchObject({ type: "rent", stripe_invoice_id: RENT_INV });
   });
 });
+
+// ---- Jan 2 2027: paid add-on WTQPN3BV-0018 ($100) must come off the rent row ----
+const addonPaid = (over: Row = {}): Row => ({
+  ...addonFailed({ id: "in_addon_0018", number: "WTQPN3BV-0018", amount_due: 10000, amount_paid: 10000, amount_remaining: 0, total: 10000, status: "paid",
+    metadata: { due_date: "2026-12-31", reason: "late_fee_addon", rental_id: RENTAL, through_date: "2027-01-02" },
+    lines: { data: [{ id: "il_addon18", amount: 10000, description: "Late Fee Through 2027-01-02", metadata: { due_date: "2026-12-31", reason: "late_fee_addon", rental_id: RENTAL, through_date: "2027-01-02" } }] } }),
+  ...over,
+});
+
+describe("webhook: a paid late-fee add-on with no payment_row settles the rent row's fee", () => {
+  test("Damon: 0018 paid takes $100 off the $450 row once; a replay changes nothing", async () => {
+    seedDamon();
+    Object.assign(db._state.payments[0], { late_fees: 100, balance_due: 450 });
+    invoices["in_addon_0018"] = addonPaid();
+    expect((await post("invoice.paid", addonPaid())).status).toBe(200);
+    const rows = () => db._state.payments as Row[];
+    const rent = () => rows().find((r) => r.id === RENT_ROW)!;
+    expect(Number(rent().late_fees)).toBe(0);
+    expect(Number(rent().balance_due)).toBe(350);
+    const fees = rows().filter((r) => r.type === "late_fee");
+    expect(fees).toHaveLength(1);
+    expect(fees[0]).toMatchObject({ status: "paid", amount: 100, stripe_invoice_id: "in_addon_0018" });
+    // Counted once: rent row fee ($0) + the paid fee row ($100) = $100.
+    expect(Number(rent().late_fees) + fees.reduce((s, r) => s + Number(r.amount), 0)).toBe(100);
+    await post("invoice.paid", addonPaid());
+    await post("payment_intent.succeeded", { id: "pi_addon18", amount: 10000, metadata: {} });
+    expect(rows()).toHaveLength(2);
+    expect(Number(rent().balance_due)).toBe(350);
+    expect(Number(rent().late_fees)).toBe(0);
+  });
+});
+
+describe("invoice sync: a failed add-on lookup holds instead of billing again", () => {
+  test("invoices.list throws: no add-on invoice is created", async () => {
+    const stripe = fakeStripe();
+    const list = stripe.invoices.list;
+    let n = 0;
+    // First list (open invoice lookup) works; the add-on lookup fails.
+    stripe.invoices.list = async (q: any) => { n++; if (!q.status) throw new Error("Stripe 500"); return list(q); };
+    const r = await syncInvoiceAdjustments(stripe, {
+      customerId: CUS, rentalId: RENTAL, dueDate: "2026-12-31", throughDate: "2027-01-03", lateFeesOwed: 150,
+    });
+    expect(n).toBeGreaterThan(0);
+    expect(r.lateFeeAdded).toBe(0);
+    expect(r.addonInvoiceId).toBeNull();
+    expect(created(stripe)).toHaveLength(0);
+  });
+});
