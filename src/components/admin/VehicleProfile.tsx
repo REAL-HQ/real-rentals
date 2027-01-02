@@ -809,7 +809,7 @@ function Gps({ p, onEdit }: { p: Profile; onEdit: () => void }) {
 
       <SectionCard
         title="Last Reported"
-        subtitle="Written by a provider adapter, never by this app"
+        subtitle="Provider Sync"
         icon={<Satellite className="w-4 h-4" strokeWidth={1.75} />}
         right={<TrackerHealthPill v={v} />}
       >
