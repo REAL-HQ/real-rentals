@@ -103,6 +103,11 @@ export const updateApplicationLifecycle = createServerFn({ method: "POST" })
       const start = data.patch.contract_start_date ?? dates?.contract_start_date ?? null;
       const end = data.patch.contract_end_date ?? dates?.contract_end_date ?? null;
       if (rentalEndPastCap(start, end)) throw new Error(RENTAL_END_PAST_CAP_ERROR);
+      if (start) {
+        const carId = (typeof data.patch.vehicle_id === "string" ? data.patch.vehicle_id : null) ?? ((before as { vehicle_id?: string | null }).vehicle_id ?? null);
+        const { assertStartOnOrAfterAvailableFrom } = await import("@/lib/available-from.server");
+        await assertStartOnOrAfterAvailableFrom(supabaseAdmin, carId, String(start).slice(0, 10));
+      }
     }
     const closing = data.patch.status === "closed" && before.status !== "closed";
     const reopening = before.status === "closed" && !!data.patch.status && data.patch.status !== "closed";

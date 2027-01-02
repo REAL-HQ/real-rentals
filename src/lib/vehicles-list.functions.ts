@@ -210,6 +210,20 @@ export const listVehicles = createServerFn({ method: "POST" })
     if (error) throw new Error(error.message);
 
     const ids = (rows ?? []).map((r: any) => r.id);
+    // Dated availability for the status pill. A separate read, so a list
+    // without the available_from column (before its migration) still loads.
+    const availableFromById = new Map<string, string | null>();
+    if (ids.length) {
+      try {
+        const { data: dated, error: datedError } = await supabaseAdmin
+          .from("vehicles")
+          .select("id,available_from")
+          .in("id", ids);
+        if (!datedError) for (const d of (dated ?? []) as Array<{ id: string; available_from?: string | null }>) availableFromById.set(d.id, d.available_from ?? null);
+      } catch {
+        // Column not installed yet: every pill keeps its normal status.
+      }
+    }
     const onRent = new Set<string>();
     let thumbnailFor = new Map<string, string>();
     let swapNotices = new Map<string, VehicleSwapNotice>();
@@ -273,6 +287,7 @@ export const listVehicles = createServerFn({ method: "POST" })
         photo: Array.isArray(r.photos) && r.photos.length ? r.photos[0] : null,
         thumbnailPath: thumbnailFor.get(r.id) ?? null,
         on_rent: onRent.has(r.id),
+        available_from: availableFromById.get(r.id) ?? null,
         readiness: bandOf.get(r.id) ?? readinessBand(r, publishedFor.has(r.id)),
         readinessGaps: readinessGaps(r, publishedFor.has(r.id)),
         swap_notice: swapNotices.get(r.id) ?? null,

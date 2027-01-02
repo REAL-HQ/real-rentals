@@ -590,3 +590,29 @@ html.admin-scale table :is(th, td):not([data-rr-align="left"], :has(:is([data-te
 html.admin-scale table :is(th, td):not([data-rr-align="left"], :has(:is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])), table:has(> tbody > tr > td:nth-child(1) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(1), table:has(> tbody > tr > td:nth-child(2) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(2), table:has(> tbody > tr > td:nth-child(3) :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(thead, tbody, tfoot) > tr:not(:has(> [colspan]:not([colspan="1"]))) > :is(th, td):nth-child(3), table:has(> tbody > tr > td :is([data-testid="vehicle-cell"], [data-testid="vehicle-renter-cell"], [data-rr-vehicle])) > :is(tbody, tfoot) > tr > td:first-child[colspan]:not([colspan="1"]), [data-rr-align="keep"], th:is([aria-label="Actions" i], [aria-label="Row Actions" i], [aria-label="Row Number" i]), table:has(> thead > tr > th:last-child:is([aria-label="Actions" i], :empty)) > :is(thead, tbody, tfoot) > tr > :last-child:not(:first-child), table:has(> thead > tr > th:first-child[aria-label="Row Number" i]) > :is(tbody, tfoot) > tr > td:first-child) :is(.w-fit, .w-max, [class*="max-w-"]):not(.inline-block, .inline-flex, .inline) {
   margin-inline: auto;
 }
+
+
+/* Bookings row numbers (Jan 1 2027): the Vehicle & Renter lines stay complete.
+   Only when a line cannot fit does it wrap, instead of ending in an ellipsis. */
+table[data-bookings-table] .truncate,
+table[data-bookings-table] [data-testid="vehicle-renter-line"],
+table[data-bookings-table] [data-testid="bookings-driver-name"] {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+  overflow-wrap: normal;
+}
+/* Emails and other unbroken strings wrap inside their cell instead of running under the next column. */
+table[data-bookings-table] .truncate {
+  overflow-wrap: anywhere;
+}
+/* Tighter side padding gives the text columns room without shrinking the Vehicle column. */
+table[data-bookings-table] :is(th, td) {
+  padding-left: 4px;
+  padding-right: 4px;
+}
+table[data-bookings-table] :is(th, td)[aria-label="Row Number"],
+table[data-bookings-table] td[data-testid="booking-row-number"] {
+  padding-left: 2px;
+  padding-right: 2px;
+}

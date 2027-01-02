@@ -157,5 +157,15 @@ async function handle(request: Request): Promise<Response> {
   } catch (err) {
     console.error("[capacity-waitlist] car available cron failed", err);
   }
-  return Response.json({ ok: true, ...result, carAvailableTexts, heldNotices, missingItems, missingItemsAutoClose, rateAmendments, creditRetry, licenseAutoRead, leadAlertSweep, reservationFeeHolds, reservationFeeCredits, waitlistNotices, carTakenNotices });
+  // Dated availability: a Maintenance or Unavailable car switches to Available
+  // on its available_from day (ET) if it is Rental Ready and not on a rental.
+  let availableFromFlips: unknown = null;
+  try {
+    const { flipDueAvailableFrom } = await import("@/lib/available-from-flip.server");
+    const r = await flipDueAvailableFrom(supabaseAdmin);
+    availableFromFlips = { due: r.due, flipped: r.flipped.length, skipped: r.skipped.length, errors: r.errors.length };
+  } catch (err) {
+    console.error("[available-from] sweep failed", err);
+  }
+  return Response.json({ ok: true, ...result, availableFromFlips, carAvailableTexts, heldNotices, missingItems, missingItemsAutoClose, rateAmendments, creditRetry, licenseAutoRead, leadAlertSweep, reservationFeeHolds, reservationFeeCredits, waitlistNotices, carTakenNotices });
 }

@@ -1,12 +1,13 @@
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { ChevronLeft, ChevronRight, Plus, RefreshCw, X } from "lucide-react";
+import { ChevronDown, ChevronLeft, ChevronRight, Plus, RefreshCw, X } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { fmtDate } from "@/lib/date-format";
 import { formatPaidOn, paymentCreditNote } from "@/lib/money-rules";
 import { useEasternDay } from "@/hooks/use-eastern-day";
-import { getWeekCalendar, type WeekCalendarResponse, type WeekRenter } from "@/lib/week-calendar.functions";
+import { getWeekCalendar, getWeekProjectedNet, type WeekCalendarResponse, type WeekRenter } from "@/lib/week-calendar.functions";
 import {
   MONTH_DAY_ROW_CAP,
   WEEK_DAY_ROW_CAP,
@@ -22,6 +23,8 @@ import {
   createPeriodRefresh,
   PERIOD_REFRESH_GAP_MS,
   revenuePeriodTitle,
+  revenueMonthJumpAnchor,
+  revenueMonthOf,
   revenueRange,
   shiftRevenueAnchor,
   weekdayShort,
@@ -140,6 +143,92 @@ function PeriodSwitch({ span, onChange }: { span: RevenueSpan; onChange: (span: 
   );
 }
 
+const MONTHS_SHORT = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"] as const;
+
+/**
+ * The calendar's date label as a button. Opens a compact month/year popover:
+ * a year row with arrows, then a 4 by 3 grid of months. Picking a month jumps
+ * the calendar there in the active mode (see revenueMonthJumpAnchor).
+ */
+function MonthJumpPicker({
+  label,
+  viewedDay,
+  today,
+  onJump,
+}: {
+  label: string;
+  /** A day inside the period on screen. */
+  viewedDay: string;
+  today: string;
+  onJump: (day: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const viewed = revenueMonthOf(viewedDay);
+  const current = today ? revenueMonthOf(today) : null;
+  const [year, setYear] = useState(viewed.year);
+  useEffect(() => {
+    if (open) setYear(viewed.year);
+  }, [open, viewed.year]);
+  const yearBtn = "inline-flex h-7 w-7 items-center justify-center rounded-full border border-[#EDEDF0] bg-white text-[#111114] hover:border-[#C8C8CE]";
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>
+        <button
+          type="button"
+          className="inline-flex h-8 items-center gap-1 whitespace-nowrap rounded-full px-2 text-[13px] font-semibold text-[#111114] hover:bg-[#F0F0F2] data-[state=open]:bg-[#F0F0F2]"
+          aria-label={`Choose Month, ${label}`}
+          data-testid="week-calendar-range"
+        >
+          {label}
+          <ChevronDown className="h-3.5 w-3.5 text-[#55555E]" aria-hidden="true" />
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-[248px] rounded-xl border-[#EDEDF0] p-3" data-testid="week-calendar-month-picker">
+        <div className="flex items-center justify-between" data-testid="month-picker-year-row">
+          <button type="button" className={yearBtn} onClick={() => setYear((y) => y - 1)} aria-label="Prev Year" data-testid="month-picker-prev-year">
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+          <div className="text-[13px] font-semibold tabular-nums text-[#111114]" data-testid="month-picker-year" aria-live="polite">{year}</div>
+          <button type="button" className={yearBtn} onClick={() => setYear((y) => y + 1)} aria-label="Next Year" data-testid="month-picker-next-year">
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+        <div className="mt-2 grid grid-cols-4 gap-1" role="group" aria-label="Month">
+          {MONTHS_SHORT.map((name, i) => {
+            const month = i + 1;
+            const isViewed = year === viewed.year && month === viewed.month;
+            const isCurrent = !!current && year === current.year && month === current.month;
+            return (
+              <button
+                key={name}
+                type="button"
+                aria-pressed={isViewed}
+                aria-current={isCurrent ? "date" : undefined}
+                data-testid={`month-picker-${name.toLowerCase()}`}
+                data-viewed={isViewed ? "true" : undefined}
+                data-current={isCurrent ? "true" : undefined}
+                onClick={() => {
+                  onJump(revenueMonthJumpAnchor(year, month));
+                  setOpen(false);
+                }}
+                className={`relative inline-flex h-8 items-center justify-center rounded-md text-[12px] font-medium ${
+                  isViewed
+                    ? "bg-[#111114] text-white"
+                    : isCurrent
+                      ? "bg-white text-[#D03020] ring-1 ring-inset ring-[#D03020] hover:bg-[#FFF8F7]"
+                      : "bg-white text-[#3C3C43] hover:bg-[#F0F0F2]"
+                }`}
+              >
+                {name}
+              </button>
+            );
+          })}
+        </div>
+      </PopoverContent>
+    </Popover>
+  );
+}
+
 /**
  * Accounting > Revenue period strip. Week is seven day tiles (Sunday..Saturday ET).
  * Month is that month's calendar. Day is one day's totals plus the scheduled and
@@ -167,6 +256,7 @@ export function WeekCalendarPanel({
   jumpMonth?: string | null;
 }) {
   const load = useServerFn(getWeekCalendar);
+  const loadProjectedNet = useServerFn(getWeekProjectedNet);
   const today = useEasternDay();
   const [day, setDay] = useState<string | null>(null);
   const [state, setState] = useState<WeekCalendarState>(previewData ? { status: "ready", data: previewData } : { status: "loading" });
@@ -192,11 +282,32 @@ export function WeekCalendarPanel({
         const mine = ++ticket;
         // A period change replaces the numbers. A focus refetch keeps them until the new read lands.
         if (!background) setState({ status: "loading" });
-        load({ data: { ...(day ? { day } : {}), span } })
+        // Month: the cells show as soon as the calendar rows arrive. The week Projected Net strips (P&L and
+        // outlook reads behind them) are read in parallel and filled in when they land (Dolmar t1527u).
+        const month = span === "month";
+        let projected: { value: WeekCalendarResponse["weekProjectedNet"] } | null = null;
+        let calendarIn = false;
+        if (month) {
+          loadProjectedNet({ data: { month: (day ?? today).slice(0, 7) } })
+            .catch(() => null)
+            .then((value) => {
+              projected = { value: (value ?? null) as WeekCalendarResponse["weekProjectedNet"] };
+              if (!live || !calendarIn || mine !== applied) return;
+              setState((prev) => (prev.status === "ready" ? { status: "ready", data: { ...prev.data, weekProjectedNet: projected!.value } } : prev));
+            });
+        }
+        load({ data: { ...(day ? { day } : {}), span, ...(month ? { projectedNet: false } : {}) } })
           .then((data) => {
             if (!live || mine < applied) return;
             applied = mine;
-            setState({ status: "ready", data: data as WeekCalendarResponse });
+            calendarIn = true;
+            const next = data as WeekCalendarResponse;
+            if (!month) { setState({ status: "ready", data: next }); return; }
+            // A background refresh keeps the strips on screen until the new ones land.
+            setState((prev) => ({
+              status: "ready",
+              data: { ...next, weekProjectedNet: projected ? projected.value : background && prev.status === "ready" ? prev.data.weekProjectedNet ?? null : null },
+            }));
           })
           .catch(() => {
             if (!live || mine !== ticket) return;
@@ -230,6 +341,7 @@ export function WeekCalendarPanel({
       onPrev={() => step(-1)}
       onNext={() => step(1)}
       onThisWeek={() => setDay(null)}
+      onJump={(next) => setDay(next)}
       onRetry={() => setAttempt((a) => a + 1)}
       onOpenPayment={onOpenPayment}
       onAddPayment={onAddPayment}
@@ -250,6 +362,7 @@ export function WeekCalendarView({
   onPrev,
   onNext,
   onThisWeek,
+  onJump,
   onRetry,
   initialOpenDay = null,
   renderVehicle = (vehicleId) => <LinkedVehicleCell vehicleId={vehicleId} size="sm" />,
@@ -267,6 +380,8 @@ export function WeekCalendarView({
   onPrev: () => void;
   onNext: () => void;
   onThisWeek: () => void;
+  /** Month/year popover: move to this anchor day (the 1st of the picked month). */
+  onJump?: (day: string) => void;
   onRetry: () => void;
   initialOpenDay?: string | null;
   onOpenPayment?: (paymentId: string | null, rentalId?: string | null) => void;
@@ -300,7 +415,11 @@ export function WeekCalendarView({
           <button type="button" className={navBtn} onClick={onPrev} disabled={!cal} aria-label="Prev" data-testid="week-calendar-prev">
             ‹ Prev
           </button>
-          <div className="px-1 text-[13px] font-semibold text-[#111114]" data-testid="week-calendar-range">{rangeLabel}</div>
+          {onJump && focus ? (
+            <MonthJumpPicker label={rangeLabel} viewedDay={focus} today={today} onJump={onJump} />
+          ) : (
+            <div className="px-1 text-[13px] font-semibold text-[#111114]" data-testid="week-calendar-range">{rangeLabel}</div>
+          )}
           <button type="button" className={navBtn} onClick={onNext} disabled={!cal} aria-label="Next" data-testid="week-calendar-next">
             Next ›
           </button>

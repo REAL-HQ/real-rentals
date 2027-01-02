@@ -40,7 +40,7 @@ function Preview(){
   const candidate={...persisted,...patch};
   if(['available','reserved'].includes(candidate.status)){
    const missing=[];if(candidate.year==null)missing.push('year');if(!candidate.make?.trim())missing.push('make');if(!candidate.model?.trim())missing.push('model');if(!/^[A-HJ-NPR-Z0-9]{17}$/.test(candidate.vin||''))missing.push('a valid VIN');if(!(Number.isFinite(Number(candidate.weekly_rate))&&Number(candidate.weekly_rate)>0))missing.push('a weekly rate above $0');
-   if(missing.length)return{ok:false,field:'status',error:'Not rental ready yet — add '+missing.join(' and ')+' first.'};
+   if(missing.length)return{ok:false,field:'status',error:'Not rental ready yet. Add '+missing.join(' and ')+' first.'};
   }
   persisted=candidate;
   return{ok:true,saved:Object.keys(patch).map(k=>({field:k,label:k.replaceAll('_',' ')}))};

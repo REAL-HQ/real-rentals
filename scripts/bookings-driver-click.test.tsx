@@ -1,5 +1,5 @@
 /**
- * Bookings 1st column (Driver): clicking the renter name opens that renter's profile
+ * Bookings Driver column (after the "#" row number): clicking the renter name opens that renter's profile
  * (/admin?tab=drivers&id=<application id>), the same place the underlined name in the
  * Vehicle cell opens, without also opening the booking row. Covers Reserved, Active,
  * Completed and Cancelled. Also checks the Active Due column shows one Owes line
@@ -88,15 +88,17 @@ function rowHtml(html: string, marker: string): string {
   return html.slice(start, end);
 }
 
-/** First <td> of a row slice. */
+/** Driver <td> of a row slice: the first cell after the "#" row-number cell. */
 function firstCell(row: string): string {
-  const start = row.indexOf("<td");
+  let start = row.indexOf("<td");
+  const first = row.slice(start, row.indexOf("</td>", start));
+  if (first.includes('data-testid="booking-row-number"')) start = row.indexOf("<td", start + 3);
   return row.slice(start, row.indexOf("</td>", start));
 }
 
 function assertNameButton(cell: string, name: string, id: string) {
   const re = new RegExp(`<button type="button" data-no-row-click="true" data-testid="bookings-driver-name" data-driver-id="${id}"[^>]*>${name}</button>`);
-  assert.match(cell, re, `${name} in the 1st column is a profile button`);
+  assert.match(cell, re, `${name} in the Driver column is a profile button`);
 }
 
 function assertOpensProfile(props: any, id: string) {

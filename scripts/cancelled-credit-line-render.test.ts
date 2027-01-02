@@ -116,7 +116,7 @@ describe("cancelled credit column", () => {
     );
     assert.deepEqual(
       labels.filter((label) => label.length > 0),
-      ["Driver", "Vehicle", "Dates", "Status", "Credit", "Rent"],
+      ["#", "Driver", "Vehicle", "Dates", "Status", "Credit", "Rent"],
     );
     assert.match(head, /class="w-\[12%\] px-2 py-2 font-medium">Status/);
     assert.match(head, /class="w-\[18%\] px-2 py-2 font-medium">Credit/);
