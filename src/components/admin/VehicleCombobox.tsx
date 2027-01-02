@@ -45,6 +45,8 @@ type Props = {
   triggerClassName?: string;
   /** Staff vehicle choices use the same thumbnail-first columns by default. */
   photoColumns?: boolean;
+  /** Let the chosen vehicle's label wrap onto a second line instead of cutting it off with "…". */
+  wrapSelected?: boolean;
   "aria-label"?: string;
 };
 
@@ -63,6 +65,7 @@ export function VehicleCombobox({
   className,
   triggerClassName,
   photoColumns = true,
+  wrapSelected = false,
   "aria-label": ariaLabel = "Vehicle",
 }: Props) {
   const [open, setOpen] = React.useState(false);
@@ -99,12 +102,12 @@ export function VehicleCombobox({
           disabled={disabled}
           className={cn(
             "flex h-9 w-full min-w-0 max-w-full overflow-hidden items-center justify-between gap-2 rounded-md border border-border bg-popover px-3 text-left text-sm font-normal text-popover-foreground shadow-sm hover:bg-popover disabled:cursor-not-allowed disabled:opacity-50",
-            photoColumns && selected && "h-12",
+            photoColumns && selected && (wrapSelected ? "h-auto min-h-12 py-1.5" : "h-12"),
             triggerClassName,
           )}
         >
           {photoColumns && selected ? <VehiclePickerPhoto vehicleId={selected.id} /> : null}
-          <span className={cn("min-w-0 flex-1 truncate", !selected && "text-muted-foreground")}>
+          <span className={cn("min-w-0 flex-1", wrapSelected ? "whitespace-normal break-words leading-snug" : "truncate", !selected && "text-muted-foreground")}>
             {selected ? formatVehicleLabel(photoColumns ? { ...selected, unit_number: null, status: statusText(selected) } : { ...selected, status: upcomingPill(selected) ?? selected.status }) : placeholder}
           </span>
           <ChevronsUpDown className="h-4 w-4 shrink-0 opacity-50" />
