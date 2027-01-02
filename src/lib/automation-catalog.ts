@@ -637,7 +637,7 @@ export const AUTOMATIONS: AutomationDef[] = [
     audience: "Team",
     channels: [],
     trigger: "FLEET charges a renter's saved card once for rent, a late fee, a toll, a ticket or another fee.",
-    cadence: "Only when FLEET asks. One charge per request, up to $1,000. A repeat of the same request never charges twice, and a declined card is never retried.",
+    cadence: "Only when FLEET asks. One charge per request, with no maximum amount. A repeat of the same request never charges twice, and a declined card is never retried.",
     emailWorkflows: [],
     control: { kind: "setting" },
     previews: [],

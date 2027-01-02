@@ -31,7 +31,7 @@ Charges a renter's saved card once, right now, through the same charge path as *
 
 - **One attempt.** A decline is never retried. The row stays owed (`failed`). Trying again needs a new call with a NEW `idempotency_key`, and only when staff or Dolmar want it.
 - **No double charges.** The same `idempotency_key` returns the first result with `duplicate: true`. A key that started but has no result answers `409 in_progress`: do not retry, check Payments or Stripe. A charge still Processing on the rental, an already paid row, or a recent paid charge of the same type and amount (without `allow_repeat`) is refused.
-- **Limit: $1,000 per call**, pass-through included. Larger charges go to staff.
+- **No per-call maximum.** Any amount of at least $0.50 can be charged in one call.
 - **Stripe invoice rows are refused.** Stripe retries those itself.
 - **Rent:** a new `rent` charge is refused when this week's rent is already billed; charge that row with its `payment_id`.
 - **Tolls and tickets:** Payments shows the full amount the renter owes (pass-through + our fee); toll_charges keeps the split, so revenue counts only our fee.
