@@ -71,17 +71,76 @@ function itemAmountDollars(item: any): number {
   return Number.isFinite(c) ? r2(c / 100) : 0;
 }
 
-function alreadyLateFee(items: readonly any[], rentalId: string, dueDate: string, through: string): number {
+/** Metadata reasons that mark a Stripe invoice item or line as a late fee. */
+const LATE_FEE_REASONS = new Set([LATE_FEE_ITEM_REASON, LATE_FEE_ADDON_REASON, "late_fee"]);
+
+function addDaysYmd(day: string, days: number): string {
+  const t = Date.parse(day + "T00:00:00Z");
+  if (!Number.isFinite(t)) return day;
+  return new Date(t + days * 86400000).toISOString().slice(0, 10);
+}
+
+/**
+ * Is this late-fee item for the rent week due `dueDate`? Items name the week in
+ * `due_date`. Older late-fee items (reason "late_fee") name the rent invoice they
+ * belong to (`invoice`) and the day the fee is for (`for_date`), which is the day
+ * after the due date or later, so a fee assessed across the day boundary still
+ * counts for that week.
+ */
+function lateFeeItemMatchesWeek(m: Record<string, string>, dueDate: string, through: string, invoiceId: string | null, invoiceNumber: string | null): boolean {
+  if (m.due_date) return m.due_date === dueDate;
+  if (m.invoice || m.invoice_number) {
+    return (!!invoiceId && m.invoice === invoiceId) || (!!invoiceNumber && m.invoice_number === invoiceNumber);
+  }
+  if (m.for_date && YMD.test(m.for_date)) {
+    return m.for_date > dueDate && m.for_date <= addDaysYmd(through > dueDate ? through : dueDate, 1);
+  }
+  return true;
+}
+
+function alreadyLateFee(items: readonly any[], rentalId: string, dueDate: string, through: string, invoiceId: string | null = null, invoiceNumber: string | null = null): number {
   let total = 0;
+  const seen = new Set<string>();
   for (const i of items) {
     const m = metaOf(i);
-    if (m.reason !== LATE_FEE_ITEM_REASON && m.reason !== LATE_FEE_ADDON_REASON) continue;
+    if (!LATE_FEE_REASONS.has(String(m.reason ?? ""))) continue;
     if (m.rental_id && m.rental_id !== rentalId) continue;
-    if (m.due_date && m.due_date !== dueDate) continue;
+    if (!lateFeeItemMatchesWeek(m, dueDate, through, invoiceId, invoiceNumber)) continue;
     if (m.through_date && m.through_date > through) continue;
+    // The same item can arrive twice (invoice item list plus invoice lines).
+    const key = String(i?.id ?? "");
+    const itemKey = String(i?.parent?.invoice_item_details?.invoice_item ?? i?.invoice_item ?? key);
+    if (itemKey && seen.has(itemKey)) continue;
+    if (itemKey) seen.add(itemKey);
     total = r2(total + Math.max(0, itemAmountDollars(i)));
   }
   return total;
+}
+
+/**
+ * Late-fee add-on invoices already raised for this rental's rent week (any
+ * through date on or after the due date), so a later day's sync never bills the
+ * same missed rent's late fee a second time. Void and uncollectible add-ons do
+ * not count.
+ */
+async function existingAddonLateFees(stripe: StripeLike, customerId: string, rentalId: string, dueDate: string): Promise<number> {
+  if (!stripe.invoices?.list) return 0;
+  try {
+    const listed = await stripe.invoices.list({ customer: customerId, limit: 100 });
+    let total = 0;
+    for (const inv of (listed?.data ?? []) as any[]) {
+      const m = metaOf(inv);
+      if (m.reason !== LATE_FEE_ADDON_REASON) continue;
+      if (m.rental_id && m.rental_id !== rentalId) continue;
+      if (m.due_date && m.due_date !== dueDate) continue;
+      if (!m.due_date) continue;
+      if (!["draft", "open", "paid"].includes(String(inv.status))) continue;
+      total = r2(total + Math.max(0, Number(inv.total ?? inv.amount_due ?? 0) / 100));
+    }
+    return total;
+  } catch {
+    return 0;
+  }
 }
 
 function alreadyCredit(items: readonly any[], rentalId: string, creditKey: string): number {
@@ -262,7 +321,9 @@ export async function syncInvoiceAdjustments(
   let creditApplied = 0;
   let addonInvoiceId: string | null = null;
   const wantFees = r2(Math.max(0, input.lateFeesOwed));
-  const haveFees = alreadyLateFee(allItems, input.rentalId, input.dueDate, input.throughDate);
+  const itemsOnInvoice = alreadyLateFee(allItems, input.rentalId, input.dueDate, input.throughDate, String(invoice.id), invoice.number ? String(invoice.number) : null);
+  const addonFees = await existingAddonLateFees(stripe, input.customerId, input.rentalId, input.dueDate);
+  const haveFees = r2(itemsOnInvoice + addonFees);
   const feeDelta = r2(Math.max(0, wantFees - haveFees));
 
   if (feeDelta > 0.004) {
