@@ -44,6 +44,7 @@ import {
 } from "@/lib/insurance-verification.functions";
 import { DANGER_BADGE } from "@/lib/badge-tone";
 import { MIN_RENTER_AGE } from "@/lib/renter-age";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /* ------------------------------------------------------------------ */
 /* Disqualifier rules                                                  */
@@ -345,7 +346,7 @@ export function InterviewTab({
               />
             </Field>
             <Field label="Needed By Date">
-              <input
+              <DatePickerInput
                 type="date"
                 value={s.needed_by_date ?? ""}
                 onChange={(e) => up("needed_by_date" as any, (e.target.value || null) as any)}

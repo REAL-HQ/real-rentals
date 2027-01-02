@@ -13,6 +13,7 @@ import { fmtDate } from "@/lib/date-format";
 import { ApplicationStatusTracker } from "@/components/portal/ApplicationStatusTracker";
 import { APPLICATION_STATUS_TRACKER_ENABLED } from "@/lib/application-status-tracker";
 import { getApplicationStatus } from "@/lib/application-status-tracker.functions";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /**
  * The Driver Portal for people who are not drivers yet (Lead / Waitlist,
@@ -245,7 +246,7 @@ function WaitlistCard({
         </div>
         <label className="block text-xs text-muted-foreground">
           Preferred Start Date
-          <input type="date" className={`${field} mt-1`} value={f.pickupDate} onChange={(e) => setF({ ...f, pickupDate: e.target.value })} />
+          <DatePickerInput type="date" className={`${field} mt-1`} value={f.pickupDate} onChange={(e) => setF({ ...f, pickupDate: e.target.value })} />
         </label>
         <button disabled={busy} className="inline-flex min-h-11 items-center rounded-lg border border-border px-6 py-2.5 text-sm font-medium disabled:opacity-50">
           Save

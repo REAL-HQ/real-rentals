@@ -19,6 +19,7 @@ import { fmtDate } from "@/lib/date-format";
 import { KpiCard } from "../KpiCard";
 import { VehicleRenterCell } from "../VehicleRenterCell";
 import { downloadText, toCsv } from "./TableBits";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const usd = (n: number | null | undefined) => (n == null ? "-" : n.toLocaleString("en-US", { style: "currency", currency: "USD" }));
 const TH = "px-3 py-2.5 text-center text-[11px] font-medium uppercase tracking-wide text-[#6B6B75] whitespace-nowrap";
@@ -147,7 +148,7 @@ function InServiceCell({ car, editable }: { car: TaxCar; editable: boolean }) {
   if (!editable) return <>{car.inServiceOn ? fmtDate(car.inServiceOn) : "-"}{sub ? <div className="text-[11px] text-[#9A9AA3]">{sub}</div> : null}</>;
   return (
     <>
-      <input type="date" defaultValue={car.inServiceSource === "set" ? car.inServiceOn ?? "" : ""} placeholder={car.inServiceOn ?? ""} onChange={(e) => void save(car.vehicleId, car.method, e.target.value || null)} className="h-8 rounded-md border border-[#E5E7EB] px-2 text-[13px]" aria-label="In Service" />
+      <DatePickerInput type="date" defaultValue={car.inServiceSource === "set" ? car.inServiceOn ?? "" : ""} placeholder={car.inServiceOn ?? ""} onChange={(e) => void save(car.vehicleId, car.method, e.target.value || null)} className="h-8 rounded-md border border-[#E5E7EB] px-2 text-[13px]" aria-label="In Service" />
       {sub === "First Rental" ? <div className="text-[11px] text-[#9A9AA3]">First Rental {car.inServiceOn ? fmtDate(car.inServiceOn) : ""}</div> : null}
     </>
   );

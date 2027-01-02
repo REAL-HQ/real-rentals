@@ -27,6 +27,7 @@ import {
   voidRenterStrike,
 } from "@/lib/blacklist.functions";
 import type { BlacklistEntry, BlacklistProfile } from "@/lib/blacklist";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const input = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm";
 const primary =
@@ -300,7 +301,7 @@ export function BlacklistCard({
           <label className="mt-2 block text-xs font-medium text-muted-foreground">Reason Note</label>
           <textarea className={input} rows={4} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} data-testid="blacklist-note" />
           <label className="mt-2 block text-xs font-medium text-muted-foreground">Date</label>
-          <input type="date" className={input} value={date} max={todayEt()} onChange={(e) => setDate(e.target.value)} />
+          <DatePickerInput type="date" className={input} value={date} max={todayEt()} onChange={(e) => setDate(e.target.value)} />
           {reason && addBlockers.length ? (
             <p className="text-[12px] text-[#D03020]">{addBlockers.map((b) => b.why).join(" ")}</p>
           ) : null}
@@ -377,7 +378,7 @@ export function BlacklistCard({
           <label className="mt-2 block text-xs font-medium text-muted-foreground">Note</label>
           <textarea className={input} rows={3} maxLength={2000} value={note} onChange={(e) => setNote(e.target.value)} />
           <label className="mt-2 block text-xs font-medium text-muted-foreground">Date It Happened</label>
-          <input type="date" className={input} value={date} max={todayEt()} onChange={(e) => setDate(e.target.value)} />
+          <DatePickerInput type="date" className={input} value={date} max={todayEt()} onChange={(e) => setDate(e.target.value)} />
           <DialogFooter>
             <button type="button" className={secondary} onClick={() => setDialog(null)}>Cancel</button>
             <button

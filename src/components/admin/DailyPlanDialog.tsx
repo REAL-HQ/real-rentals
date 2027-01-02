@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter } from "@/components/admin/modal";
 import { clearRentalDailyPlan, saveRentalDailyPlan } from "@/lib/ops-automation.functions";
 import { etToday } from "@/lib/money-rules";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 export function DailyPlanDialog({
   rentalId,
@@ -65,11 +66,11 @@ export function DailyPlanDialog({
           </label>
           <label className="block text-sm">
             Starts On
-            <input type="date" value={start} onChange={(e) => setStart(e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#EDEDF0] bg-white px-3 py-2 text-sm" />
+            <DatePickerInput type="date" value={start} onChange={(e) => setStart(e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#EDEDF0] bg-white px-3 py-2 text-sm" />
           </label>
           <label className="block text-sm">
             Ends On
-            <input type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#EDEDF0] bg-white px-3 py-2 text-sm" />
+            <DatePickerInput type="date" value={end} onChange={(e) => setEnd(e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#EDEDF0] bg-white px-3 py-2 text-sm" />
           </label>
           <label className="block text-sm">
             Note

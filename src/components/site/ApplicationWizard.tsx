@@ -58,6 +58,7 @@ import {
   UPLOAD_SAVE_FAILED_MESSAGE,
   type SaveStatus,
 } from "@/lib/wizard-save";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /*
  * ONE application, TWO parts.
@@ -1226,7 +1227,7 @@ function RentalStep({ state, update, saving, onNext }: StepProps & { onNext: () 
           <span className="text-xs tracking-wide text-muted-foreground font-semibold">
             When Do You Need The Vehicle?
           </span>
-          <input
+          <DatePickerInput
             type="date"
             min={pickupMin}
             data-booking-min={pickupMin}

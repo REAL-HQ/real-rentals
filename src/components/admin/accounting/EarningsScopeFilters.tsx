@@ -1,3 +1,7 @@
+import { useState, type KeyboardEvent } from "react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { DateJumpPanel } from "@/components/admin/DateNav";
 import type { ReactNode } from "react";
 import { VehicleCombobox, type VehicleComboboxVehicle } from "@/components/admin/VehicleCombobox";
 import { AppSelect } from "@/components/ui/app-select";
@@ -137,7 +141,109 @@ export function EarningsScopeFilters({
         />
       </div>
       </>) : null}
+      <EarningsDateJump
+        month={month}
+        year={year}
+        week={week && onWeek ? week : null}
+        onMonth={onMonth}
+        onYear={onYear}
+        onWeek={onWeek}
+        testId={testId}
+      />
       {children}
+    </div>
+  );
+}
+
+/**
+ * Jump To Date for Earnings (VIB-332): the shared month/year picker with a
+ * typed Go To Date. Picking sets the same Month and Year (or Week) the
+ * dropdowns set, so nothing about the period changes.
+ */
+function EarningsDateJump({
+  month,
+  year,
+  week,
+  onMonth,
+  onYear,
+  onWeek,
+  testId,
+}: {
+  month: number | null;
+  year: number | null;
+  week: string | null;
+  onMonth: (month: number | null) => void;
+  onYear: (year: number | null) => void;
+  onWeek?: (week: string) => void;
+  testId: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const today = new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" });
+  const thisYear = Number(today.slice(0, 4));
+  const y = year ?? thisYear;
+  const viewed = week ?? (y + "-" + String(month ?? Number(today.slice(5, 7))).padStart(2, "0") + "-01");
+  const label = week
+    ? "Week Of " + MONTH_LABELS[Number(week.slice(5, 7)) - 1] + " " + Number(week.slice(8, 10))
+    : (month ? MONTH_LABELS[month - 1] + " " : "") + (year ?? "All Years");
+  const pick = (day: string) => {
+    const py = Number(day.slice(0, 4));
+    const pm = Number(day.slice(5, 7));
+    if (week && onWeek) {
+      const d = new Date(Date.UTC(py, pm - 1, Number(day.slice(8, 10))));
+      d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+      onWeek(d.toISOString().slice(0, 10));
+    } else {
+      onYear(py);
+      onMonth(pm);
+    }
+    setOpen(false);
+  };
+  const shift = (dir: -1 | 1) => {
+    if (week && onWeek) {
+      const d = new Date(week + "T12:00:00Z");
+      d.setUTCDate(d.getUTCDate() + dir * 7);
+      onWeek(d.toISOString().slice(0, 10));
+      return;
+    }
+    if (month == null) { onYear(y + dir); return; }
+    let m = month + dir;
+    let ny = y;
+    if (m < 1) { m = 12; ny -= 1; }
+    if (m > 12) { m = 1; ny += 1; }
+    onYear(ny);
+    onMonth(m);
+  };
+  const goToday = () => {
+    if (week && onWeek) {
+      const d = new Date(today + "T12:00:00Z");
+      d.setUTCDate(d.getUTCDate() - d.getUTCDay());
+      onWeek(d.toISOString().slice(0, 10));
+      return;
+    }
+    onYear(thisYear);
+    onMonth(Number(today.slice(5, 7)));
+  };
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "ArrowLeft") { e.preventDefault(); shift(-1); }
+    else if (e.key === "ArrowRight") { e.preventDefault(); shift(1); }
+    else if (e.key === "t" || e.key === "T") { e.preventDefault(); goToday(); }
+  };
+  return (
+    <div className="flex items-center gap-1" data-testid={testId + "-date-jump"} onKeyDown={onKeyDown}>
+      <button type="button" aria-label="Previous" onClick={() => shift(-1)} className="inline-flex h-9 w-8 items-center justify-center rounded-lg border border-[#EDEDF0] bg-white hover:border-[#C8C8CE]"><ChevronLeft className="h-4 w-4" /></button>
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" aria-label="Jump To Date" data-testid={testId + "-date-jump-title"} className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-lg border border-[#EDEDF0] bg-white px-2.5 text-sm font-medium text-[#111114] hover:border-[#C8C8CE]">
+            <CalendarDays className="h-4 w-4 text-[#55555E]" aria-hidden="true" />
+            <span className="max-sm:hidden">{label}</span>
+            <ChevronDown className="h-3.5 w-3.5 text-[#55555E]" aria-hidden="true" />
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="start" className="w-auto rounded-xl border-[#EDEDF0] bg-white p-3">
+          <DateJumpPanel viewedDay={viewed} today={today} onPick={pick} onToday={() => { goToday(); setOpen(false); }} />
+        </PopoverContent>
+      </Popover>
+      <button type="button" aria-label="Next" onClick={() => shift(1)} className="inline-flex h-9 w-8 items-center justify-center rounded-lg border border-[#EDEDF0] bg-white hover:border-[#C8C8CE]"><ChevronRight className="h-4 w-4" /></button>
     </div>
   );
 }

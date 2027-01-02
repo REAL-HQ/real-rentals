@@ -17,6 +17,7 @@ import { AdminTableScroll } from "./AdminTableScroll";
 import { StatusPill, EmptyState, SegmentedTabs, segmentedTabClass } from "./ui";
 import { fmtDate } from "@/lib/date-format";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type Row = {
   id: string;
@@ -541,7 +542,7 @@ function NewMaintenanceForm({
           <option value="recall">Recall</option>
           <option value="inspection">Inspection</option>
         </AppSelect>
-        <input
+        <DatePickerInput
           type="date"
           value={dueDate}
           onChange={(e) => setDueDate(e.target.value)}

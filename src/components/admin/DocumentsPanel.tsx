@@ -27,6 +27,7 @@ import { previewOwnerAgreement, sendOwnerAgreement } from "@/lib/owner-agreement
 import { SentDocumentViewer, type ViewerSeed } from "@/components/admin/SentDocumentViewer";
 import { docParam, parseDocParam, templateViewable, type ViewerSource } from "@/lib/document-viewer";
 import { ROW_OPEN_CLASS, rowOpenProps } from "@/lib/row-click";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type OwnerOption = { id: string; name: string; email: string | null; phone: string | null; business_name?: string | null; address_line1?: string | null; address_line2?: string | null; city?: string | null; state?: string | null; postal_code?: string | null };
 
@@ -316,7 +317,7 @@ export function OwnerAgreementComposer({ owners, presetPartnerId, onSent, onClos
 
       <h3 className="mt-5 text-sm font-semibold">2. Agreement Details</h3>
       <div className="mt-2 grid gap-3 sm:grid-cols-4">
-        <label className="block"><span className={label}>Effective Date</span><input className={`mt-1 ${input}`} type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} />
+        <label className="block"><span className={label}>Effective Date</span><DatePickerInput className={`mt-1 ${input}`} type="date" value={effectiveDate} onChange={(e) => setEffectiveDate(e.target.value)} />
           <span className="mt-1 block text-[11px] text-muted-foreground">{ownerDateLabel(effectiveDate)}</span></label>
         {OWNER_TERM_FIELDS.map((f) => (
           <label key={f.key} className="block"><span className={label}>{f.label}{f.unit === "pct" ? " (%)" : f.unit === "usd" ? " ($)" : f.unit === "day" ? " (Of Month)" : " (Days)"}</span>

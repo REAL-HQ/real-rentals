@@ -15,6 +15,7 @@ import type { PickupSlot } from "@/lib/pickup-schedule";
 import { easternParts } from "@/lib/rent-reminders";
 import { reservationPickupDate } from "@/lib/reservations";
 import { defaultStartForVehicle, futureAssignCheck } from "@/lib/future-assign";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const input = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm";
 const primary =
@@ -231,7 +232,7 @@ export function ReserveCarDialog({
           ) : null}
           <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <Field label="Pickup Date">
-              <input className={`${input}${dateError ? " border-[#DC2626]" : ""}`} type="date" value={pickupDate} min={chosenFrom ?? undefined} onChange={(e) => setPickupDate(e.target.value)} aria-label="Pickup Date" aria-invalid={dateError ? true : undefined} required />
+              <DatePickerInput className={`${input}${dateError ? " border-[#DC2626]" : ""}`} type="date" value={pickupDate} min={chosenFrom ?? undefined} onChange={(e) => setPickupDate(e.target.value)} aria-label="Pickup Date" aria-invalid={dateError ? true : undefined} required />
             </Field>
             <Field label="Pickup Time">
               <input className={input} type="time" value={pickupTime} onChange={(e) => setPickupTime(e.target.value)} aria-label="Pickup Time" required />

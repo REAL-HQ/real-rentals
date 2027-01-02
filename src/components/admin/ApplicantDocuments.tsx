@@ -49,6 +49,7 @@ import { displayTitleCase } from "@/lib/display-normalize";
 import { REQUIRED_VAULT_CATEGORIES } from "@/lib/required-docs";
 import { DANGER_BADGE_BORDERED } from "@/lib/badge-tone";
 import { hideInsuranceNames } from "@/lib/insurance-labels";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 // Everything an applicant sent us, in one place, grouped the way somebody
 // looking at it actually thinks.
@@ -599,7 +600,7 @@ export function ApplicantDocuments({
                             <label className="mt-2 flex items-center gap-1.5 text-[10px] text-[#9A9AA3]">
                               <Clock className="w-3 h-3 shrink-0" />
                               Expires
-                              <input
+                              <DatePickerInput
                                 type="date"
                                 value={d.expires_at ?? ""}
                                 onChange={(e) => void setExpiry(d, e.target.value)}

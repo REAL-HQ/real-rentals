@@ -7,6 +7,7 @@ import type { ActivationRequirement } from "@/lib/activation-readiness";
 import { PortalPickupPlan } from "@/components/portal/PortalPickupPlan";
 import { PICKUP_PAYMENT_METHODS } from "@/lib/pickup-options";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /** Prepared review only; never calls activation or modifies evidence. */
 export function PickupHandoffDialog({ packet, requirements, paymentVerified, onClose }: {
@@ -40,7 +41,7 @@ export function PickupHandoffDialog({ packet, requirements, paymentVerified, onC
             {method === "other" ? <Field label="Other Method" required><input aria-label="Other Method" className={inputCls} value={otherMethod} maxLength={100} onChange={(e) => setOtherMethod(e.target.value)} /></Field> : null}
             <FormGrid cols={2}>
               <Field label="Amount ($)" required><input aria-label="Amount ($)" inputMode="decimal" className={inputCls} value={amount} placeholder="Not Set" onChange={(e) => setAmount(e.target.value)} /></Field>
-              <Field label="Payment Date" required><input aria-label="Payment Date" type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+              <Field label="Payment Date" required><DatePickerInput aria-label="Payment Date" type="date" className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
             </FormGrid>
             <Field label="Payer" required><input aria-label="Payer" className={inputCls} value={payer} maxLength={200} onChange={(e) => setPayer(e.target.value)} /></Field>
             <Field label="Payment Reference" required><input aria-label="Payment Reference" className={inputCls} value={reference} maxLength={200} onChange={(e) => setReference(e.target.value)} /></Field>

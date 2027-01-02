@@ -21,6 +21,7 @@ import { PAYMENT_METHODS, PAYMENT_METHOD_LABELS, SERVICE_CATEGORIES, categoryLab
 import { SectionCard, EmptyState } from "./ui";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter, ModalSection, ModalButton, Field, FormGrid, inputCls, UploadDropzone } from "./modal";
 import { fmtDate } from "@/lib/date-format";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type Data = Awaited<ReturnType<typeof getVehicleService>>;
 const mi = (n: unknown) => (n == null || n === "" ? "—" : `${Number(n).toLocaleString("en-US")} mi`);
@@ -301,7 +302,7 @@ function AddServiceDialog({ vehicleId, canCost, onClose, onSaved }: { vehicleId:
       <ModalBody>
         <FormGrid cols={3}>
           <Field label="Status"><AppSelect aria-label="Status" className={inputCls} value={f.status} onChange={set("status")}><option value="completed">Completed</option><option value="open">Open Work</option></AppSelect></Field>
-          <Field label="Service Date" required={f.status === "completed"}><input type="date" max={todayIso()} className={inputCls} value={f.date} onChange={set("date")} /></Field>
+          <Field label="Service Date" required={f.status === "completed"}><DatePickerInput type="date" max={todayIso()} className={inputCls} value={f.date} onChange={set("date")} /></Field>
           <Field label="Mileage"><input inputMode="numeric" className={inputCls} value={f.mileage} onChange={set("mileage")} placeholder="e.g. 92150" /></Field>
           <Field label="Vendor / Shop"><input className={inputCls} value={f.vendor} onChange={set("vendor")} /></Field>
           <Field label="Invoice Number"><input className={inputCls} value={f.invoice} onChange={set("invoice")} /></Field>
@@ -379,7 +380,7 @@ function AddReadingDialog({ vehicleId, supersedes, onClose, onSaved }: { vehicle
       <ModalBody>
         <FormGrid cols={2}>
           <Field label="Mileage" required><input inputMode="numeric" className={inputCls} value={mileage} onChange={(e) => setMileage(e.target.value)} /></Field>
-          <Field label="Date" required><input type="date" max={todayIso()} className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
+          <Field label="Date" required><DatePickerInput type="date" max={todayIso()} className={inputCls} value={date} onChange={(e) => setDate(e.target.value)} /></Field>
         </FormGrid>
         {supersedes && <Field label="Reason For Correction" required><input className={inputCls} value={reason} onChange={(e) => setReason(e.target.value)} /></Field>}
         <Field label="Note"><input className={inputCls} value={note} onChange={(e) => setNote(e.target.value)} /></Field>

@@ -27,6 +27,7 @@ import {
   extendManualPaymentCollection, reconcileManualPaymentCollection, uploadManualPaymentReceipt,
   getManualPaymentReceiptUrl,
 } from "@/lib/manual-payments.functions";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type Dialog = null | { kind: "record"; chargeId: string } | { kind: "verify" | "reject" | "reverse" | "extend" | "reconcile"; id: string };
 type RentalLite = DurationRental;
@@ -487,7 +488,7 @@ function RecordDialog({ charge, title, role, preview, onClose, onSubmit }: {
         <div className="grid gap-3 sm:grid-cols-2 text-sm">
           <label>Method<AppSelect aria-label="Method" className={inputCls} value={method} onChange={(e) => setMethod(e.target.value as Method)}>{Object.entries(METHOD_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</AppSelect></label>
           <label>Amount<input className={`${inputCls} tabular-nums`} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" /></label>
-          <label>Date Received<input type="date" className={inputCls} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} /></label>
+          <label>Date Received<DatePickerInput type="date" className={inputCls} value={receivedOn} onChange={(e) => setReceivedOn(e.target.value)} /></label>
           <label>Transaction Reference<input className={inputCls} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Confirmation number" /></label>
           {method === "cash" && <label className="sm:col-span-2">Received By<input className={inputCls} value={cashRecipient} onChange={(e) => setCashRecipient(e.target.value)} /></label>}
           <label className="sm:col-span-2">Notes<textarea className={inputCls} rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>

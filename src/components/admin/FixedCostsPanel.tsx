@@ -41,6 +41,7 @@ import {
   sparesLabel,
   withTrackerCount,
 } from "@/lib/fixed-costs";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /** "Incl. $35 Waiver": the Damage Waiver part of a booking's weekly rate, as By Vehicle prints it. */
 export function waiverText(waiverWeekly: number | null | undefined): string | null {
@@ -890,7 +891,7 @@ export function FixedCostsPanel({ query: sharedQuery, refreshKey = 0 }: { query?
                 </Field>
               </div>
               <Field label={C.dueDate}>
-                <input type="date" className={inputCls} value={draft.nextDueOn} onChange={(e) => setDraft({ ...draft, nextDueOn: e.target.value })} aria-label={C.dueDate} />
+                <DatePickerInput type="date" className={inputCls} value={draft.nextDueOn} onChange={(e) => setDraft({ ...draft, nextDueOn: e.target.value })} aria-label={C.dueDate} />
               </Field>
               <Field label={C.provider}>
                 <input className={inputCls} value={draft.provider} maxLength={120} onChange={(e) => setDraft({ ...draft, provider: e.target.value })} aria-label={C.provider} />

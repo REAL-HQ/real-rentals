@@ -324,6 +324,7 @@ import { formatUsPhoneInput } from "@/lib/us-phone";
 import { listExpiringRenterDocuments, type ExpiringRenterDocuments } from "@/lib/document-expiry.functions";
 import type { ExpiryScope } from "@/lib/document-expiry";
 import { STATUS_COLORS, STATUS_TEXT, STATUS_TINT } from "@/lib/status-colors";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const DEPOSIT_STATUSES = ["not_paid", "partially_paid", "paid", "refunded"] as const;
 const PAYMENT_STATUSES = ["current", "late", "past_due", "collections"] as const;
@@ -4203,11 +4204,12 @@ function EditableField({
   parse: (raw: string) => any;
 }) {
   const field = useEditableField(onSave, parse);
+  const InputTag: any = type === "date" ? DatePickerInput : "input";
   return (
     <div className="bg-soft rounded-md px-3 py-2">
       <div className="text-[10px] tracking-wider text-muted-foreground mb-1">{label}</div>
       <div className="flex min-w-0 items-center gap-2">
-        <input
+        <InputTag
           ref={field.inputRef}
           type={type}
           aria-label={label}
@@ -4215,7 +4217,7 @@ function EditableField({
           disabled={field.state === "saving"}
           onChange={field.changed}
           onBlur={() => void field.save()}
-          onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); }}
+          onKeyDown={(e: any) => { if (e.key === "Enter") e.currentTarget.blur(); }}
           className="min-w-0 flex-1 bg-white border border-border rounded-md px-2 py-1 text-sm disabled:opacity-60"
         />
         {field.dirty ? (

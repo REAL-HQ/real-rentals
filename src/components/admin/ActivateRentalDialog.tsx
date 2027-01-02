@@ -28,6 +28,7 @@ import { Button } from "@/components/ui/button";
 import { CHECKLIST_EVIDENCE_ENABLED, type EvidencePresentationMap, type EvidenceProjection, type EvidenceField } from "@/lib/checklist-evidence";
 import { ChecklistExceptionFields } from "./ChecklistExceptionFields";
 import { defaultStartForVehicle } from "@/lib/future-assign";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type VehicleLite = {
   id: string;
@@ -355,7 +356,7 @@ export function ActivateRentalDialog({
             </div>
             <div>
               <MicroLabel>Start Date</MicroLabel>
-              <input
+              <DatePickerInput
                 type="date"
                 min={readiness?.availableFrom ?? undefined}
                 value={startDate}
@@ -365,7 +366,7 @@ export function ActivateRentalDialog({
             </div>
             <div>
               <MicroLabel>End Date (Optional)</MicroLabel>
-              <input
+              <DatePickerInput
                 type="date"
                 value={endDate}
                 max={maxRentalEndIso(startDate) ?? undefined}

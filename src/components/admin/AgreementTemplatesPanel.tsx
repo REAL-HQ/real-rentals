@@ -17,6 +17,7 @@ import {
 import { TemplateUploadDialog } from "@/components/admin/TemplateUploadDialog";
 import { LIBRARY, DRAFT_STATUS_LABEL, acknowledgmentsOf, type LibraryTemplate } from "@/lib/agreement-library";
 import { writeTerms, missingTerms, termsIn } from "@/lib/agreement-builder";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type Data = Awaited<ReturnType<typeof listTemplateVersions>>;
 
@@ -272,7 +273,7 @@ export function AgreementTemplatesPanel() {
             {other && <Diff from={other.body} to={v.body} />}
             {mode === "approve" && (<div className="space-y-3">
               <Button size="sm" variant="outline" onClick={openPreview}>View Full Document</Button>
-              <label className="block text-[13px]">Effective Date<Input type="date" value={eff} onChange={(e) => setEff(e.target.value)} /></label>
+              <label className="block text-[13px]">Effective Date<DatePickerInput type="date" value={eff} onChange={(e) => setEff(e.target.value)} /></label>
               <label className="block text-[13px]">Type APPROVE To Confirm<Input value={typed} onChange={(e) => setTyped(e.target.value)} /></label>
               <DialogFooter>
                 <Button variant="outline" onClick={() => setMode(null)}>Cancel</Button>

@@ -12,6 +12,7 @@ import { getClaimPhotoUpload, listVehicleClaims, saveVehicleClaim, type ClaimsRe
 import { CLAIM_PHOTO_BUCKET, CLAIM_PHOTO_LIMIT, CLAIM_STATUSES, claimTotals, type ClaimStatus } from "@/lib/vehicle-claims";
 import { ClaimsList, claimDate as dateText, claimMoney as money } from "@/components/claims/ClaimsList";
 import { etToday } from "@/lib/money-rules";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type Claim = ClaimsResult["claims"][number];
 
@@ -107,7 +108,7 @@ export function ClaimsPanel() {
                 </AppSelect>
               </label>
               <label className="space-y-1 text-[12px] text-muted-foreground">Opened
-                <input type="date" className={field} value={draft.openedOn} onChange={(e) => setDraft({ ...draft, openedOn: e.target.value })} />
+                <DatePickerInput type="date" className={field} value={draft.openedOn} onChange={(e) => setDraft({ ...draft, openedOn: e.target.value })} />
               </label>
               <label className="space-y-1 text-[12px] text-muted-foreground">Claimed
                 <input inputMode="decimal" className={field} value={draft.amountClaimed} onChange={(e) => setDraft({ ...draft, amountClaimed: e.target.value.replace(/[^0-9.]/g, "") })} placeholder="0.00" />

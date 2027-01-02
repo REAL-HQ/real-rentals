@@ -55,6 +55,7 @@ import {
 import { useServerFn } from "@tanstack/react-start";
 import { getFleetMaintenance } from "@/lib/maintenance.functions";
 import { applicationStage, wizardProgress } from "@/lib/application-stage";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /**
  * How many applicants the dashboard pulls in to derive readiness from.
@@ -1266,7 +1267,7 @@ export function RevenueCard({
                   <span className="text-[10px] tracking-[0.12em] font-semibold text-[#9A9AA3]">
                     From
                   </span>
-                  <input
+                  <DatePickerInput
                     type="date"
                     value={custom.from ?? range.from}
                     onChange={(e) => onCustom({ ...custom, from: e.target.value })}
@@ -1277,7 +1278,7 @@ export function RevenueCard({
                   <span className="text-[10px] tracking-[0.12em] font-semibold text-[#9A9AA3]">
                     To
                   </span>
-                  <input
+                  <DatePickerInput
                     type="date"
                     value={custom.to ?? range.to}
                     onChange={(e) => onCustom({ ...custom, to: e.target.value })}

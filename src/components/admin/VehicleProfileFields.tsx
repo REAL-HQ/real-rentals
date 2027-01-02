@@ -10,6 +10,7 @@ import {
 } from "@/components/ui/select";
 import { MicroLabel } from "./ui";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 // The pieces the vehicle profile reads and writes with.
 //
@@ -202,7 +203,7 @@ export function DateInput({
 }) {
   return (
     <Field label={label} hint={hint}>
-      <input
+      <DatePickerInput
         type="date"
         value={value}
         onChange={(e) => onChange(e.target.value)}

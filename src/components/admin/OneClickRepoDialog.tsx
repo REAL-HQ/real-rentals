@@ -5,6 +5,7 @@ import { ModalShell, ModalHeader, ModalBody, ModalFooter } from "@/components/ad
 import { oneClickRepo } from "@/lib/ops-automation.functions";
 import { etToday } from "@/lib/money-rules";
 import { invalidateLedger } from "@/lib/ledger-refresh";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 export function OneClickRepoDialog({
   rentalId,
@@ -42,7 +43,7 @@ export function OneClickRepoDialog({
         <div className="space-y-3">
           <label className="block text-sm">
             Repo Date
-            <input type="date" value={repoDate} onChange={(e) => setRepoDate(e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#EDEDF0] bg-white px-3 py-2 text-sm" />
+            <DatePickerInput type="date" value={repoDate} onChange={(e) => setRepoDate(e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#EDEDF0] bg-white px-3 py-2 text-sm" />
           </label>
           <label className="block text-sm">
             Note

@@ -40,6 +40,7 @@ import { MicroLabel } from "./ui";
 import { SwitchReservationVehicleDialog } from "@/components/admin/SwitchReservationVehicleDialog";
 import { LatePickupReviewPanel } from "@/components/admin/LatePickupReviewPanel";
 import type { BookingDetail } from "@/lib/bookings.functions";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 // The booking's actions — all of them somebody else's, on purpose.
 //
@@ -459,7 +460,7 @@ function EndRentalDialog({
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <MicroLabel>End Date</MicroLabel>
-            <input
+            <DatePickerInput
               type="date"
               value={endDate}
               onChange={(e) => setEndDate(e.target.value)}

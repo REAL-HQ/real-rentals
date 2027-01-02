@@ -6,6 +6,7 @@ import { ArrowRight } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import heroBg from "@/assets/hero-bg.jpg";
 import { FadeUp } from "./FadeUp";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type CityOpt = { slug: string; label: string };
 
@@ -148,7 +149,7 @@ function DateField({ label, value, onChange, min }: { label: string; value: stri
   return (
     <label className="block">
       <span className="text-[10px] md:text-[11px] tracking-[0.18em] text-muted-foreground font-semibold">{label}</span>
-      <input
+      <DatePickerInput
         type="date"
         min={min}
         value={value}

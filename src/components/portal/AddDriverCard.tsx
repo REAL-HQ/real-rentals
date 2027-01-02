@@ -44,6 +44,7 @@ import {
 } from "@/lib/add-driver-requests";
 import type { AddressParts } from "@/lib/driver-addresses";
 import { fmtDate } from "@/lib/date-format";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 function todayEt(): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -287,7 +288,7 @@ function AddDriverModal({
             />
           </Field>
           <Field label="Date Of Birth" required>
-            <input
+            <DatePickerInput
               type="date"
               className={inputCls}
               value={form.dob}
@@ -398,7 +399,7 @@ function AddDriverModal({
               />
             </Field>
             <Field label="Expiration" required>
-              <input
+              <DatePickerInput
                 type="date"
                 className={inputCls}
                 value={form.licenseExpiration}

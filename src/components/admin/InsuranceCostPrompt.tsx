@@ -7,6 +7,7 @@ import { FIXED_COST_FREQUENCIES, FREQUENCY_LABELS, type FixedCostFrequency } fro
 import { saveFixedCost } from "@/lib/fixed-costs.functions";
 import { getInsuranceCostPrompt, skipInsuranceCost, type InsurancePromptResponse } from "@/lib/insurance-cost-sync.functions";
 import { announceReminderChanged, INSURANCE_COPY as C, INSURANCE_PROMPT_EVENT, REASON_LABELS, type InsuranceChangeReason, type InsurancePromptDetail } from "@/lib/insurance-cost-sync";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type Ready = Extract<InsurancePromptResponse, { status: "ok" }>;
 export type InsurancePromptValue = Open;
@@ -158,7 +159,7 @@ export function InsuranceCostForm({ value: open, busy, onChange: setOpen, onSkip
       </div>
       <label className="block space-y-1">
         <span className="block text-[12px] font-medium text-[#55555E]">{C.dueDate}</span>
-        <input type="date" className={inputCls} value={open.nextDueOn} onChange={(e) => setOpen({ ...open, nextDueOn: e.target.value })} aria-label={C.dueDate} />
+        <DatePickerInput type="date" className={inputCls} value={open.nextDueOn} onChange={(e) => setOpen({ ...open, nextDueOn: e.target.value })} aria-label={C.dueDate} />
       </label>
       <label className="block space-y-1">
         <span className="block text-[12px] font-medium text-[#55555E]">{C.notes}</span>

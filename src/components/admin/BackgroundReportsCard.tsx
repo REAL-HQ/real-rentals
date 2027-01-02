@@ -37,6 +37,7 @@ import {
 } from "@/lib/background-report";
 import { fmtDateTime } from "@/lib/date-format";
 import { useTableSort } from "@/lib/use-table-sort";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const input = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm";
 const primary =
@@ -317,7 +318,7 @@ function ReportDialog({ applicationId, existing, onClose, onSaved }: { applicati
                   <input className={input} value={reference} maxLength={60} onChange={(e) => setReference(e.target.value)} placeholder={isRentid ? "INV-4H7F2YTY" : ""} data-testid="background-reference" />
                 </label>
                 <label className="block"><span className="text-[12px] font-medium">Checked On</span>
-                  <input type="date" className={input} value={checkedOn} onChange={(e) => setCheckedOn(e.target.value)} />
+                  <DatePickerInput type="date" className={input} value={checkedOn} onChange={(e) => setCheckedOn(e.target.value)} />
                 </label>
                 {isRentid ? (
                   <label className="block sm:col-span-2"><span className="text-[12px] font-medium">Source Report Link (Optional)</span>

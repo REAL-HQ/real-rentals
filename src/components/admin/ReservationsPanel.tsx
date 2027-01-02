@@ -45,6 +45,7 @@ import { holdTimeLeftLabel } from "@/lib/reservation-fee-hold";
 import { etDateISO } from "@/lib/active-rentals";
 import { heldLengthDays, orderByLength, type BookingsListMode, type RentalLengthOrder } from "@/lib/rental-length-order";
 import { RentalLengthSort } from "./RentalLengthSort";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 function HoldCountdown({ startedAt }: { startedAt?: string | null }) {
   const label = holdTimeLeftLabel(startedAt);
@@ -150,7 +151,7 @@ function RecordReservationFeeDialog({
             <input className={input} value={reference} onChange={(e) => setReference(e.target.value)} placeholder="Confirmation Or Note" aria-label="Reference" />
           </Field>
           <Field label="Date Paid">
-            <input className={input} type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} aria-label="Date Paid" />
+            <DatePickerInput className={input} type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} aria-label="Date Paid" />
           </Field>
         </div>
         <DialogFooter>

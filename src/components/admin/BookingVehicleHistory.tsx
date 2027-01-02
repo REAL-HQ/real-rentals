@@ -42,6 +42,7 @@ import {
 } from "@/lib/vehicle-swap.functions";
 import { useDnc } from "@/components/admin/DncGuard";
 import { hideInsuranceNames } from "@/lib/insurance-labels";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 // Vehicle swaps for a booking (with the Swap Vehicle action) or a vehicle.
 //
@@ -589,7 +590,7 @@ function SwapInsurancePanel({ swap }: { swap: { id: string; to_vehicle_id: strin
         </label>
         <label className={label}>
           Expires (Optional)
-          <input type="date" className={field} value={expires} onChange={(e) => setExpires(e.target.value)} />
+          <DatePickerInput type="date" className={field} value={expires} onChange={(e) => setExpires(e.target.value)} />
         </label>
         <div className="sm:col-span-2">
           <FileUploader

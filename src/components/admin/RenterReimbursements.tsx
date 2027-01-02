@@ -28,6 +28,7 @@ import {
   type ReimbursementRenterChoice,
   type RenterReimbursement,
 } from "@/lib/renter-reimbursements.functions";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 // Expenses → Renter Reimbursements. Money paid back to a renter. These rows
 // are a company expense, included in Expenses and Net. Manager-only.
@@ -315,7 +316,7 @@ export function ReimbursementForm({ onClose, onSaved }: { onClose: () => void; o
             <input value={amount} onChange={(e) => setAmount(e.target.value)} inputMode="decimal" placeholder="0.00" className={input} aria-label="Amount" />
           </Field>
           <Field label="Date Paid">
-            <input type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={input} aria-label="Date Paid" />
+            <DatePickerInput type="date" value={paidOn} onChange={(e) => setPaidOn(e.target.value)} className={input} aria-label="Date Paid" />
           </Field>
           <Field label="Paid With">
             <AppSelect value={method} onChange={(e) => setMethod(e.target.value)} className={input} aria-label="Paid With">

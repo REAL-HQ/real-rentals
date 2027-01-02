@@ -27,6 +27,7 @@ import {
 } from "@/lib/renewals";
 import { KpiCard } from "./KpiCard";
 import { VehicleRenterCell } from "./VehicleRenterCell";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /** Status pills: red Expired, true yellow Due Soon, white OK. */
 export const RENEWAL_PILL: Record<RenewalStatus, { bg: string; border: string; text: string }> = {
@@ -360,7 +361,7 @@ function MissingRow({ v, renter, preview }: { v: RenewalVehicle; renter?: Vehicl
             void submit();
           }}
         >
-          <Input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Registration Expires" className="h-9 w-[10.5rem]" data-testid="renewals-missing-date" />
+          <DatePickerInput type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Registration Expires" className="h-9 w-[10.5rem]" data-testid="renewals-missing-date" />
           <Button type="submit" size="sm" disabled={!date || busy}>Save</Button>
         </form>
       </td>

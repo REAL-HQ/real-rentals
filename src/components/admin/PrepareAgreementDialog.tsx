@@ -18,6 +18,7 @@ import { DANGER_BADGE } from "@/lib/badge-tone";
 import { listStaffAdditionalDrivers } from "@/lib/additional-drivers.functions";
 import { prepDriversFromApproved } from "@/lib/additional-drivers";
 import { useDnc } from "@/components/admin/DncGuard";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 type Blocker = { field: string; label: string; why: string; fix?: { tab: "payments" | "rental" } | { vehicleId: string } };
 type Note = { field: string; label: string; why: string };
@@ -382,10 +383,10 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
                 {homeMissing.length > 0 && (
                   <p className="col-span-2 text-[11px] text-destructive" data-testid="home-address-required">{HOME_ADDRESS_LABEL} Is Required Before Sending. Missing: {homeMissing.join(", ")}. It is the renter's address for legal notices.</p>
                 )}
-                <label>Date Of Birth<input type="date" className={input} value={values.dob} onChange={(e) => updateDetails({ dob: e.target.value })} /></label>
+                <label>Date Of Birth<DatePickerInput type="date" className={input} value={values.dob} onChange={(e) => updateDetails({ dob: e.target.value })} /></label>
                 <label>License Number<input className={input} value={values.licenseNumber} onChange={(e) => updateDetails({ licenseNumber: e.target.value })} /></label>
                 <label>Issuing State<input maxLength={2} className={input} value={values.licenseState} onChange={(e) => updateDetails({ licenseState: e.target.value.toUpperCase() })} /></label>
-                <label>License Expiration<input type="date" className={input} value={values.licenseExpiration} onChange={(e) => updateDetails({ licenseExpiration: e.target.value })} /></label>
+                <label>License Expiration<DatePickerInput type="date" className={input} value={values.licenseExpiration} onChange={(e) => updateDetails({ licenseExpiration: e.target.value })} /></label>
               </div>
             </div>
 
@@ -405,8 +406,8 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
                 <Button type="button" size="sm" variant="ghost" className="h-6 px-2 text-[11px]" disabled={!values.startDate} onClick={() => updateDetails({ endDate: defaultRentalEndIso(values.startDate) ?? "" })}>Reset 4 Weeks</Button>
               </div>
               <div className="grid grid-cols-2 gap-2">
-                <label>Start Date<input type="date" min={(res as { availableFrom?: string | null } | null)?.availableFrom ?? undefined} className={input} value={values.startDate} onChange={(e) => updateDetails({ startDate: e.target.value, endDate: defaultRentalEndIso(e.target.value) ?? "" })} /></label>
-                <label>End Date<input type="date" min={defaultRentalEndIso(values.startDate) ?? undefined} max={maxRentalEndIso(values.startDate) ?? undefined} className={input} value={values.endDate} onChange={(e) => updateDetails({ endDate: e.target.value })} /></label>
+                <label>Start Date<DatePickerInput type="date" min={(res as { availableFrom?: string | null } | null)?.availableFrom ?? undefined} className={input} value={values.startDate} onChange={(e) => updateDetails({ startDate: e.target.value, endDate: defaultRentalEndIso(e.target.value) ?? "" })} /></label>
+                <label>End Date<DatePickerInput type="date" min={defaultRentalEndIso(values.startDate) ?? undefined} max={maxRentalEndIso(values.startDate) ?? undefined} className={input} value={values.endDate} onChange={(e) => updateDetails({ endDate: e.target.value })} /></label>
                 <label className="col-span-2">Weekly Rent ($)
                   <span className="mb-1 flex items-center gap-2">
                     {defaults?.weeklyRent != null && values.weeklyRate.trim() !== "" && Number(values.weeklyRate) !== defaults.weeklyRent ? <EditedTag /> : null}
@@ -442,7 +443,7 @@ export function PrepareAgreementDialog({ applicationId, onClose, onSent, onOpenT
               <input className={input} placeholder="License number" value={d.licenseNumber} onChange={(e) => setDriver(i, { licenseNumber: e.target.value, verified: false })} />
               <input className={input} placeholder="State" maxLength={2} value={d.licenseState} onChange={(e) => setDriver(i, { licenseState: e.target.value.toUpperCase(), verified: false })} />
             </div>
-            <label className="block">License Expiration<input type="date" className={input} value={d.licenseExpiration} onChange={(e) => setDriver(i, { licenseExpiration: e.target.value, verified: false })} /></label>
+            <label className="block">License Expiration<DatePickerInput type="date" className={input} value={d.licenseExpiration} onChange={(e) => setDriver(i, { licenseExpiration: e.target.value, verified: false })} /></label>
             <label className="block">Additional Driver Fee ($ Per Week)
               <span className="mb-1 flex items-center gap-2">
                 {d.weeklyFee != null && d.weeklyFee !== (defaults?.driverFee ?? 100) ? <EditedTag /> : null}

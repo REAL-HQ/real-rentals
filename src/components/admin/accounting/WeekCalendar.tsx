@@ -1,3 +1,4 @@
+import { DateNav } from "@/components/admin/DateNav";
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -412,20 +413,34 @@ export function WeekCalendarView({
     <section className="rounded-xl border border-[#EDEDF0] bg-white px-4 py-4 sm:px-5" data-testid="week-calendar" data-span={span} aria-label={title}>
       <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
         <div className="flex min-w-0 flex-wrap items-center gap-1.5" data-testid="week-calendar-nav">
-          <button type="button" className={navBtn} onClick={onPrev} disabled={!cal} aria-label="Prev" data-testid="week-calendar-prev">
-            ‹ Prev
-          </button>
           {onJump && focus ? (
-            <MonthJumpPicker label={rangeLabel} viewedDay={focus} today={today} onJump={onJump} />
+            <DateNav
+              testId="week-calendar"
+              label={<span data-testid="week-calendar-range">{rangeLabel}</span>}
+              viewedDay={focus}
+              today={today}
+              onJump={onJump}
+              onPrev={onPrev}
+              onNext={onNext}
+              onToday={onThisWeek}
+              todayActive={current}
+              prevLabel="Prev"
+              nextLabel="Next"
+            />
           ) : (
-            <div className="px-1 text-[13px] font-semibold text-[#111114]" data-testid="week-calendar-range">{rangeLabel}</div>
+            <>
+              <button type="button" className={navBtn} onClick={onPrev} disabled={!cal} aria-label="Prev" data-testid="week-calendar-prev">
+                ‹ Prev
+              </button>
+              <div className="px-1 text-[13px] font-semibold text-[#111114]" data-testid="week-calendar-range">{rangeLabel}</div>
+              <button type="button" className={navBtn} onClick={onNext} disabled={!cal} aria-label="Next" data-testid="week-calendar-next">
+                Next ›
+              </button>
+              <button type="button" className={`${navBtn} ${current ? "border-[#D03020] text-[#D03020]" : ""}`} onClick={onThisWeek} aria-pressed={current} data-testid="week-calendar-this">
+                Today
+              </button>
+            </>
           )}
-          <button type="button" className={navBtn} onClick={onNext} disabled={!cal} aria-label="Next" data-testid="week-calendar-next">
-            Next ›
-          </button>
-          <button type="button" className={`${navBtn} ${current ? "border-[#D03020] text-[#D03020]" : ""}`} onClick={onThisWeek} aria-pressed={current} data-testid="week-calendar-this">
-            Today
-          </button>
         </div>
         <div className="ml-auto">
           <PeriodSwitch span={span} onChange={onSpan ?? (() => {})} />

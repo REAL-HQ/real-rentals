@@ -3,6 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { toast } from "sonner";
 import { updateRentalStartDate } from "@/lib/rental-start-date.functions";
 import { fmtDate } from "@/lib/date-format";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const inputCls = "h-9 w-full rounded-md border border-[#E5E5EA] bg-white px-3 text-sm text-[#111114]";
 
@@ -45,7 +46,7 @@ export function StartDateControl({
   return (
     <label className="grid gap-1">
       <span className="text-xs text-muted-foreground">Start Date</span>
-      <input
+      <DatePickerInput
         type="date"
         aria-label="Start Date"
         className={inputCls}

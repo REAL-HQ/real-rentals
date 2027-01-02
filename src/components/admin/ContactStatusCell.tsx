@@ -21,6 +21,7 @@ import {
 } from "@/lib/contact-status";
 import { setContactStatus } from "@/lib/contact-status.functions";
 import { CONTACT_NOTE_POPOVER_CLASS, ContactNotePanel } from "@/components/admin/ContactNoteHistory";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /**
  * The Drivers list's Contact Status cell: a badge, a list, a short form.
@@ -237,7 +238,7 @@ export function ContactStatusCell({
                 <span className="text-[11px] font-medium text-muted-foreground">
                   Next Follow-Up{form?.followUp === "required" ? "" : " (optional)"}
                 </span>
-                <input
+                <DatePickerInput
                   type="date"
                   value={followUpOn}
                   onChange={(e) => setFollowUpOn(e.target.value)}

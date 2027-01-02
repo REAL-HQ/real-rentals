@@ -33,6 +33,7 @@ import {
   setFinalNoticeStatus,
   type RecoveryNoticesData,
 } from "@/lib/final-notices.functions";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 const usd = (v: number) => `$${v.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -293,7 +294,7 @@ function RecordNoticeDialog({ group, data, today, onClose, onDone }: { group: Re
             <input readOnly value={usd(group.total)} className={`${inputCls} mt-1.5 tabular-nums`} data-testid="notice-amount" />
           </label>
           <label className="block text-xs">Due Date
-            <input type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={`${inputCls} mt-1.5`} />
+            <DatePickerInput type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} className={`${inputCls} mt-1.5`} />
           </label>
           <label className="block text-xs">Recipient Email
             <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={`${inputCls} mt-1.5`} />

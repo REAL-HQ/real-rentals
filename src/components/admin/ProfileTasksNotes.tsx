@@ -7,6 +7,7 @@ import { getProfileTasksNotes, createTeamTaskAdmin, setTeamTaskStatusAdmin, pinN
 import { TASK_DUE_LABEL, sortTasks, taskDue, type PinnedNote, type TeamTask } from "@/lib/team-tasks";
 import { etToday } from "@/lib/money-rules";
 import { fmtDate } from "@/lib/date-format";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 export const DUE_PILL: Record<string, string> = {
   overdue: "bg-[#FEE2E2] border-[#FCA5A5] text-[#DC2626]",
@@ -96,7 +97,7 @@ export function ProfileTasksNotes({ vehicleId, applicationId }: { vehicleId?: st
           <div className="space-y-2 border-t border-[#EDEDF0] pt-3">
             <div className="flex gap-2">
               <input value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder="New Task" className="h-8 min-w-0 flex-1 rounded-md border border-[#E5E7EB] px-2 text-[13px]" data-testid="profile-task-title" />
-              <input type="date" value={due} onChange={(e) => setDue(e.target.value)} className="h-8 w-[136px] shrink-0 rounded-md border border-[#E5E7EB] px-2 text-[12px]" aria-label="Due Date" />
+              <DatePickerInput type="date" value={due} onChange={(e) => setDue(e.target.value)} className="h-8 w-[136px] shrink-0 rounded-md border border-[#E5E7EB] px-2 text-[12px]" aria-label="Due Date" />
               <button type="button" disabled={busy || !title.trim()} className="h-8 shrink-0 rounded-md bg-[#111114] px-3 text-[12px] font-medium text-white disabled:opacity-40" onClick={async () => {
                 const res = await run(() => addTask({ data: { title, due_on: due || null, ...(vehicleId ? { vehicle_id: vehicleId } : { application_id: applicationId }) } }));
                 if (res && !("error" in res)) { setTitle(""); setDue(""); }

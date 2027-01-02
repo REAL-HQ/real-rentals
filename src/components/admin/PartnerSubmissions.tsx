@@ -18,6 +18,7 @@ import { formatStatusLabel } from "@/lib/ui-display-labels";
 import { EmptyState } from "./ui";
 import { FileUploader } from "@/components/FileUploader";
 import { AppSelect } from "@/components/ui/app-select";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 /**
  * Back Office -> Partners -> Vehicle Submissions. Every /owners submission
@@ -204,13 +205,13 @@ export function RecordPayoutButton({ partnerId, partnerName }: { partnerId: stri
       <div className="bg-white rounded-2xl max-w-md w-full p-6" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Record payout">
         <h2 className="text-lg font-semibold">Record Payout: {partnerName}</h2>
         <div className="mt-4 grid grid-cols-2 gap-3 text-sm">
-          <label>Period Start<input type="date" value={f.periodStart} onChange={(e) => set("periodStart", e.target.value)} className={input} /></label>
-          <label>Period End<input type="date" value={f.periodEnd} onChange={(e) => set("periodEnd", e.target.value)} className={input} /></label>
+          <label>Period Start<DatePickerInput type="date" value={f.periodStart} onChange={(e) => set("periodStart", e.target.value)} className={input} /></label>
+          <label>Period End<DatePickerInput type="date" value={f.periodEnd} onChange={(e) => set("periodEnd", e.target.value)} className={input} /></label>
           <label>Rent Collected ($)<input value={f.grossRent} onChange={(e) => set("grossRent", e.target.value)} inputMode="decimal" className={input} /></label>
           <label>Owner Share ($)<input value={f.partnerShare} onChange={(e) => set("partnerShare", e.target.value)} inputMode="decimal" className={input} /></label>
           <label>Expenses ($)<input value={f.expenses} onChange={(e) => set("expenses", e.target.value)} inputMode="decimal" className={input} /></label>
           <label>Payout ($)<input value={f.net} onChange={(e) => set("net", e.target.value)} inputMode="decimal" className={input} /></label>
-          <label>Paid On<input type="date" value={f.paidAt} onChange={(e) => set("paidAt", e.target.value)} className={input} /></label>
+          <label>Paid On<DatePickerInput type="date" value={f.paidAt} onChange={(e) => set("paidAt", e.target.value)} className={input} /></label>
           <label>Method<AppSelect aria-label="Payout Method" value={f.method} onChange={(e) => set("method", e.target.value)} className={input}><option value="ach">ACH</option><option value="stripe_transfer">Stripe Transfer</option><option value="zelle">Zelle</option><option value="check">Check</option><option value="other">Other</option></AppSelect></label>
           <label className="col-span-2">Reference (Optional)<input value={f.reference} onChange={(e) => set("reference", e.target.value)} className={input} /></label>
           <div className="col-span-2">Receipt / Statement (PDF Or Image)

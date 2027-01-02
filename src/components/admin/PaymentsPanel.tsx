@@ -91,6 +91,7 @@ import { CustomPaymentLinkDialog } from "./CustomPaymentLinkDialog";
 import { offerReservationFeeCreditAction } from "@/lib/rental-hold.functions";
 import { RESERVATION_FEE_REASON } from "@/lib/reservation-fee";
 import { refundReasonFromNotes, reservationFeeRefundedDetail } from "@/lib/reservation-fee-refund";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 const STATUSES = [
   "upcoming",
   "pending",
@@ -1177,7 +1178,7 @@ function AddPayment({
             </label>
             <label className="text-xs">
               Due Date
-              <input
+              <DatePickerInput
                 type="date"
                 value={form.due_date || ""}
                 onChange={(e) => setForm({ ...form, due_date: e.target.value })}

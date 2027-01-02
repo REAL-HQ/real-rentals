@@ -24,6 +24,7 @@ import {
 import { saveAgreementPdf } from "@/lib/agreement-download";
 import { FileUploader } from "@/components/FileUploader";
 import { Button } from "@/components/ui/button";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 type Row = Awaited<ReturnType<typeof listPaperAgreementOriginals>>[number];
 export function PaperAgreements({ applicationId }: { applicationId: string }) {
   if (!PAPER_RELEASE.visible) return null;
@@ -206,7 +207,7 @@ function PaperPanel({ applicationId }: { applicationId: string }) {
         </label>
         <label>
           Signed Date
-          <input
+          <DatePickerInput
             type="date"
             value={date}
             onChange={(e) => setDate(e.target.value)}

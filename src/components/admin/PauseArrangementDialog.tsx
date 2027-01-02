@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { ModalShell, ModalHeader, ModalBody, ModalFooter } from "@/components/admin/modal";
 import { pauseArrangement, resumeArrangement } from "@/lib/ops-automation.functions";
 import { etToday } from "@/lib/money-rules";
+import { DatePickerInput } from "@/components/ui/date-picker-input";
 
 export function PauseArrangementDialog({
   rentalId,
@@ -51,7 +52,7 @@ export function PauseArrangementDialog({
           <div className="space-y-3">
             <label className="block text-sm">
               Resume Date
-              <input type="date" min={etToday()} value={date} onChange={(e) => setDate(e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#EDEDF0] bg-white px-3 py-2 text-sm" />
+              <DatePickerInput type="date" min={etToday()} value={date} onChange={(e) => setDate(e.target.value)} className="mt-1.5 w-full rounded-lg border border-[#EDEDF0] bg-white px-3 py-2 text-sm" />
             </label>
             <label className="block text-sm">
               Reason
