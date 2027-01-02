@@ -105,10 +105,10 @@ export function TaxPanel({ preview, previewRenters, today }: { preview?: Depreci
                     />
                   </td>
                   <td className={TD}>
-                    <InServiceCell car={car} editable={res.migrated && !preview} />
+                    <InServiceCell car={car} editable={res.migrated} />
                   </td>
                   <td className={TD}>
-                    <MethodCell car={car} editable={res.migrated && !preview} />
+                    <MethodCell car={car} editable={res.migrated} />
                   </td>
                   <td className={TD}>
                     {usd(row.basis)}
