@@ -45,6 +45,7 @@ import { getVehicleFinance, saveVehicleFinance } from "@/lib/vehicle-finance.fun
 import { readStoredExperience } from "@/lib/experience";
 import { SectionCard, MicroLabel, StatusPill, EmptyState } from "./ui";
 import { ProfileTasksNotes } from "./ProfileTasksNotes";
+import { VehiclePrepCard } from "./VehiclePrepCard";
 import { SameCarAgreements } from "./SameCarAgreements";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { KeysTrackerPills } from "./KeysTrackerPills";
@@ -609,6 +610,7 @@ function Overview({
 
       <div className="space-y-5">
         <ProfileTasksNotes vehicleId={v.id} />
+        <VehiclePrepCard vehicleId={v.id} />
         <SectionCard title="Rates" icon={<Car className="w-4 h-4" strokeWidth={1.75} />} right={<EditButton show={p.canEdit} onClick={() => onEdit("identity")} />}>
           <Row label="Weekly" value={money(v.weekly_rate) ?? "Not Set"} />
           <Row label="Monthly" value={money(v.monthly_rate) ?? "Not Set"} />

@@ -162,6 +162,8 @@ export type TurnaroundRow = {
   openService: TurnaroundServiceItem[];
   registration: TurnaroundFlag;
   insurance: TurnaroundFlag;
+  /** Prep Checklist count (warning only), added by getVehicleTurnaround. */
+  prep?: { done: number; total: number; missing: string[] };
   vehicleSearch: { tab: "vehicles"; id: string };
   serviceSearch: { tab: "maintenance" };
 };
@@ -203,6 +205,30 @@ function isEnded(status: string | null | undefined): boolean {
   return (ENDED_RENTAL_STATUSES as readonly string[]).includes(String(status ?? "").toLowerCase());
 }
 
+/**
+ * The registration and insurance checks from vehicleReadinessChecks for one car,
+ * with today as the Eastern calendar date. Shared by the Turnaround board and the
+ * Prep Checklist (vehicle-prep.ts) so the two can never drift.
+ */
+export function registrationInsuranceChecks(
+  vehicle: { registration_expires_on?: string | null; insurance_expires_on?: string | null },
+  today: string,
+) {
+  const checks = vehicleReadinessChecks(
+    {
+      registration_expires_on: vehicle.registration_expires_on ?? null,
+      insurance_expires_on: vehicle.insurance_expires_on ?? null,
+    },
+    EMPTY_FACTS,
+    [],
+    calendarDateAsLocal(today),
+  );
+  const registration = checks.find((check) => check.key === "registration");
+  const insurance = checks.find((check) => check.key === "insurance");
+  if (!registration || !insurance) throw new Error("Readiness checks did not include registration and insurance");
+  return { registration, insurance };
+}
+
 export function buildVehicleTurnaround(input: VehicleTurnaroundInput): VehicleTurnaroundBoard {
   const today = input.today;
   const activeVehicles = new Set(
@@ -238,18 +264,7 @@ export function buildVehicleTurnaround(input: VehicleTurnaroundInput): VehicleTu
     if (maintenance) reasons.push("In Maintenance");
     if (available) reasons.push("Available");
 
-    const checks = vehicleReadinessChecks(
-      {
-        registration_expires_on: vehicle.registration_expires_on,
-        insurance_expires_on: vehicle.insurance_expires_on,
-      },
-      EMPTY_FACTS,
-      [],
-      calendarDateAsLocal(today),
-    );
-    const registration = checks.find((check) => check.key === "registration");
-    const insurance = checks.find((check) => check.key === "insurance");
-    if (!registration || !insurance) throw new Error("Readiness checks did not include registration and insurance");
+    const { registration, insurance } = registrationInsuranceChecks(vehicle, today);
 
     const pickup = input.pickups
       .filter((row) => {
