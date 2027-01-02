@@ -79,7 +79,7 @@ export function ReserveCarDialog({
   // Dated availability: a future-dated car's pickup is on or after its Available From day.
   const chosenFrom = chosenVehicle?.available_from ?? null;
   const dateCheck = chosenVehicle ? futureAssignCheck(chosenVehicle, pickupDate) : null;
-  const dateError = dateCheck && !dateCheck.ok && dateCheck.code !== "status" ? dateCheck.error : null;
+  const dateError = dateCheck && !dateCheck.ok && dateCheck.code !== "status" ? dateCheck.error.replace("Start Date", "Pickup Date") : null;
   const visibleSlots = chosenFrom ? slots.filter((s) => s.date >= chosenFrom) : slots;
   const pickVehicle = (id: string | null) => {
     setVehicleId(id);
@@ -197,7 +197,7 @@ export function ReserveCarDialog({
             ? "Choose the vehicle, date, time, and location. Saving uses the same checks as Reserve A Car. The signed agreement and the paid Reservation Fee are linked to the rental. The Reservation Fee is applied to week 1. The renter gets the Pickup Booked email when this is saved."
             : "Confirm the pickup appointment. Account login details are emailed when Reserved is saved."}
         </p>
-        <div className="grid gap-3">
+        <div className="grid min-w-0 gap-3 [&>*]:min-w-0">
           {!applicationId ? (
             <Field label="Approved Driver">
               <ApprovedDriverCombobox people={people} value={personId} onChange={setPersonId} />
@@ -229,7 +229,7 @@ export function ReserveCarDialog({
               </div>
             </Field>
           ) : null}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-3 [&>*]:min-w-0">
             <Field label="Pickup Date">
               <input className={`${input}${dateError ? " border-[#DC2626]" : ""}`} type="date" value={pickupDate} min={chosenFrom ?? undefined} onChange={(e) => setPickupDate(e.target.value)} aria-label="Pickup Date" aria-invalid={dateError ? true : undefined} required />
             </Field>
