@@ -14103,6 +14103,7 @@ export type Database = {
       }
       odometer_readings: {
         Row: {
+          fuel_level: string | null
           created_at: string
           document_id: string | null
           document_page: number | null
@@ -14123,6 +14124,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          fuel_level?: string | null
           created_at?: string
           document_id?: string | null
           document_page?: number | null
@@ -14142,6 +14144,7 @@ export type Database = {
           vehicle_id: string
         }
         Update: {
+          fuel_level?: string | null
           created_at?: string
           document_id?: string | null
           document_page?: number | null
@@ -18321,6 +18324,7 @@ export type Database = {
       }
       vehicles: {
         Row: {
+          purchase_odometer: number | null
           available_from: string | null
           archive_reason: string | null
           archived_at: string | null
@@ -18401,6 +18405,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          purchase_odometer?: number | null
           available_from?: string | null
           archive_reason?: string | null
           archived_at?: string | null
@@ -18480,6 +18485,7 @@ export type Database = {
           year: number
         }
         Update: {
+          purchase_odometer?: number | null
           available_from?: string | null
           archive_reason?: string | null
           archived_at?: string | null

@@ -51,6 +51,9 @@ import { displayVehicleWord } from "@/lib/display-normalize";
 import { vehiclesListModel, vehiclesListTitle } from "@/lib/vehicles-list-title";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { vehiclesCsv, vehiclesCsvFileName } from "@/lib/vehicles-export";
+import { getMilesByYear } from "@/lib/mileage-log.functions";
+import { milesByYearDefaultYear } from "@/lib/mileage-log";
+import { downloadText, toCsv } from "./accounting/TableBits";
 import { EmptyState } from "./ui";
 import { adminUpcomingPill, easternTodayIso } from "@/lib/listing-availability";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -680,6 +683,20 @@ function FleetVehicles({
     link.click();
     URL.revokeObjectURL(url);
   };
+  // Mileage Log: year-end Miles By Year for every car (last year through January).
+  const fetchMilesByYear = useServerFn(getMilesByYear);
+  const [milesBusy, setMilesBusy] = useState(false);
+  const exportMilesByYear = async () => {
+    const year = milesByYearDefaultYear(new Date().toLocaleDateString("en-CA", { timeZone: "America/New_York" }));
+    setMilesBusy(true);
+    try {
+      const res = await fetchMilesByYear({ data: { year } });
+      if (!res.ok) { toast.error(res.error); return; }
+      downloadText(`miles-by-year-${year}.csv`, toCsv(res.rows));
+    } finally {
+      setMilesBusy(false);
+    }
+  };
   // Plan step 6 (Dolmar t985u): Earned this year (Owners), Utilization and Next on each card. Read only.
   const fetchCardStats = useServerFn(getVehicleCardStats);
   const cardIds = rows.map((v) => v.id);
@@ -881,6 +898,11 @@ function FleetVehicles({
           {view !== "due" && (
             <button type="button" onClick={exportCsv} disabled={!sortedVehicles.rows.length} className={`${VEHICLE_TOOLBAR.button} disabled:opacity-40`} data-testid="vehicles-export-csv">
               <Download className="h-3.5 w-3.5" /> Export CSV
+            </button>
+          )}
+          {view !== "due" && (
+            <button type="button" onClick={() => void exportMilesByYear()} disabled={milesBusy} className={`${VEHICLE_TOOLBAR.button} disabled:opacity-40`} data-testid="vehicles-miles-by-year">
+              <Download className="h-3.5 w-3.5" /> Miles By Year
             </button>
           )}
           <button onClick={() => void navigate({ to: "/admin", search: { tab: "fleet_inbox" } as any })} className={VEHICLE_TOOLBAR.button} title="Import vehicles through Inbox">
