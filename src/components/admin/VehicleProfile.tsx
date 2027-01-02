@@ -65,6 +65,7 @@ import { MAINTENANCE_LOG_ENABLED } from "@/lib/maintenance-log-flag";
 import { VehicleTimeline } from "./VehicleTimeline";
 import { BookingVehicleHistory } from "./BookingVehicleHistory";
 import { MileageLogSection } from "./MileageLogSection";
+import { DowntimeSection } from "./DowntimeSection";
 import { rentalReadyItems, profileItems, percent, vehicleReadinessChecks, listingPhotoCheck, overallReadiness, readinessByCategory, vehicleAvailability, type ReadinessCheck, type FixTarget } from "@/lib/vehicle-readiness";
 import { READINESS_LABEL, readinessBand } from "@/lib/vehicles-list";
 import { VehicleListingActions } from "./VehicleListingActions";
@@ -668,6 +669,7 @@ function Overview({
             <Row label="Days On Rent" value={p.financials.days_on_rent || null} />
           </SectionCard>
         )}
+        {p.financials && <DowntimeSection vehicleId={v.id} />}
       </div>
     </div>
   );
