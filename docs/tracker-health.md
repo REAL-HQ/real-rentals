@@ -5,6 +5,7 @@ Dolmar, Jan 2 2027: "anything with the trackers?"
 ## What shows
 - **Vehicles list:** a red **Offline** pill beside Tracker when a car's tracker has not reported in 24 hours. A tracker that never reported shows nothing extra, so nothing changes until the sync is on.
 - **Vehicles list:** a **Spare GPS Trackers** count beside Not Ready. Same rule as Fixed Costs: the billed quantity on the Spare Trackers line minus trackers installed in working cars (or the count in the line's label when it has no quantity).
+- **Spare count set by the team:** click the Spare GPS Trackers pill to type the number. It is saved in app_settings (spare_gps_trackers = { count }) and wins over the Fixed Costs rule, because trackers bought outright are not on a Fixed Costs line. Display only: it never changes a Fixed Costs line or any money figure. Set to 15 on Jan 2 2027 (Dolmar).
 - **Vehicle profile, Tracker tab:** **Tracker Cost** ($13.95/mo from the Default GPS line, or None without a tracker) and an **Online** / **Offline** pill on Last Reported.
 
 ## One Step GPS sync (switch `tracker_health_sync`, default Off)

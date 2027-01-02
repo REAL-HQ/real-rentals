@@ -9,6 +9,7 @@ import { listVehicles } from "@/lib/vehicles-list.functions";
 import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
 import { vehicleCardLines } from "@/lib/vehicle-card-stats";
 import { KeysTrackerPills } from "./KeysTrackerPills";
+import { SpareTrackersPill } from "./SpareTrackersPill";
 import { keysTrackerCheck } from "@/lib/vehicle-keys-tracker";
 import {
   availabilityLabel,
@@ -954,13 +955,7 @@ function FleetVehicles({
                 Not Ready
                 <span className="font-medium text-foreground">{result.keysTrackerNotReady ?? 0}</span>
               </button>
-              {result.spareTrackers != null && (
-                <span data-testid="spare-trackers" data-count={result.spareTrackers} className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[#EDEDF0] bg-white px-2.5 py-1 text-xs text-muted-foreground">
-                  <span className="h-1.5 w-1.5 rounded-full bg-[#1D4ED8]" />
-                  Spare GPS Trackers
-                  <span className="font-medium text-foreground">{result.spareTrackers}</span>
-                </span>
-              )}
+              {result.spareTrackers != null && <SpareTrackersPill count={result.spareTrackers} onSaved={load} />}
               {readyFilter !== "all" && (
                 <button
                   onClick={() => setList({ ready: "all" })}

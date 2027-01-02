@@ -120,6 +120,23 @@ export function spareGpsTrackers(lines: readonly GpsFixedLine[], installedInFlee
   return total;
 }
 
+/**
+ * Staff-set Spare GPS Trackers count (app_settings key below). When set, it is the
+ * number shown, because new trackers bought outright never appear on a Fixed Costs
+ * line (Dolmar, Jan 2 2027: "I have 15 spare tracker now"). Fixed Costs amounts are
+ * never read or changed by this.
+ */
+export const SPARE_TRACKERS_SETTING = "spare_gps_trackers";
+export const SPARE_TRACKERS_MAX = 999;
+
+/** The stored count ({ count: 15 } or 15), or null when unset or not a whole number 0..999. */
+export function parseSpareTrackersSetting(value: unknown): number | null {
+  const raw = value != null && typeof value === "object" && !Array.isArray(value) ? (value as { count?: unknown }).count : value;
+  if (raw == null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isInteger(n) && n >= 0 && n <= SPARE_TRACKERS_MAX ? n : null;
+}
+
 // ---- One Step GPS public API (read only) ----------------------------------
 
 export type OneStepPoint = {

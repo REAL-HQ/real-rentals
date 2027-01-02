@@ -20,7 +20,7 @@ import {
 } from "@/lib/vehicles-list";
 import { activeRentalVehicleIds } from "@/lib/fleet-summary";
 import { hasTracker, isKeysTrackerNotReady, KEYS_TRACKER_COLUMNS, type KeysTrackerFacts } from "@/lib/vehicle-keys-tracker";
-import { spareGpsTrackers, type GpsFixedLine } from "@/lib/tracker-health";
+import { spareGpsTrackers, parseSpareTrackersSetting, SPARE_TRACKERS_SETTING, type GpsFixedLine } from "@/lib/tracker-health";
 import { OPEN_SWAP_STATUSES, VEHICLE_SWAPS_TABLE, vehicleSwapNotices, type OpenSwapRow, type VehicleSwapNotice } from "@/lib/vehicle-swap";
 import { chooseVehicleThumbnailPaths, vehicleListThumbnailKey, type VehicleThumbnailMedia } from "@/lib/vehicle-thumbnail";
 
@@ -187,6 +187,10 @@ export const listVehicles = createServerFn({ method: "POST" })
     // Spare GPS Trackers: billed trackers not in a working car (same rule as Fixed Costs).
     // Fleet wide, whatever the search or filters, so the count never changes as you filter.
     const spareTrackers = await (async () => {
+      // A staff-set count (Vehicles list, Spare GPS Trackers pill) wins over the Fixed Costs rule.
+      const setting = await supabaseAdmin.from("app_settings").select("value").eq("key", SPARE_TRACKERS_SETTING).maybeSingle();
+      const staffCount = setting.error ? null : parseSpareTrackersSetting(setting.data?.value);
+      if (staffCount != null) return staffCount;
       const [{ data: lines, error }, { data: fleetCars, error: carsError }] = await Promise.all([
         supabaseAdmin.from("fixed_cost_items").select("kind,scope,label,notes,amount,frequency,quantity,active").eq("kind", "gps"),
         supabaseAdmin.from("vehicles").select(`status,archived_at,${KEYS_TRACKER_COLUMNS}`).limit(READINESS_SWEEP_MAX),
