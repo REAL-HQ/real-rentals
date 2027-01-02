@@ -64,6 +64,7 @@ import { MaintenanceLogHistory } from "./MaintenanceLog";
 import { MAINTENANCE_LOG_ENABLED } from "@/lib/maintenance-log-flag";
 import { VehicleTimeline } from "./VehicleTimeline";
 import { BookingVehicleHistory } from "./BookingVehicleHistory";
+import { MileageLogSection } from "./MileageLogSection";
 import { rentalReadyItems, profileItems, percent, vehicleReadinessChecks, listingPhotoCheck, overallReadiness, readinessByCategory, vehicleAvailability, type ReadinessCheck, type FixTarget } from "@/lib/vehicle-readiness";
 import { READINESS_LABEL, readinessBand } from "@/lib/vehicles-list";
 import { VehicleListingActions } from "./VehicleListingActions";
@@ -656,6 +657,8 @@ function Overview({
           <BookingVehicleHistory vehicleId={v.id} />
         </SectionCard>
 
+        <MileageLogSection vehicleId={v.id} canEdit={p.canEdit} />
+
         {p.financials && (
           <SectionCard title="Lifetime P&L" subtitle="Admin Only" icon={<Lock className="w-4 h-4" strokeWidth={1.75} />}>
             <Row label="Revenue" value={money(p.financials.revenue)} />
@@ -1074,6 +1077,12 @@ function SectionDrawer({
               label="Odometer"
               value={num("current_odometer")}
               onChange={(v) => set("current_odometer", v)}
+              suffix="mi"
+            />
+            <NumberField
+              label="Purchase Odometer"
+              value={num("purchase_odometer")}
+              onChange={(v) => set("purchase_odometer", v)}
               suffix="mi"
             />
             <NumberField
