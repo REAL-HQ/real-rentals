@@ -244,6 +244,30 @@ async function finish(admin: any, row: { rentalId: string; dueDate: string; stag
     .then(() => {}, () => {});
 }
 
+/**
+ * The rent a reminder quotes for one rental, or null to leave the amount already on the state.
+ *
+ * - Stripe, rent unpaid (a failed rent invoice): that invoice's own amount due. Its link pays
+ *   exactly that, including a late fee synced onto the invoice as a line, and nothing else.
+ * - Otherwise (heads-up before the due date, manual payers, daily plans): the rent still owed
+ *   on the shared ledger (owedByKind.rent, after credits and deals), or, when no rent is owed
+ *   yet, the next rent charge (ledger.upcoming). Tolls, tickets, violations, damage and
+ *   standalone late-fee invoices are other kinds and never count.
+ * - Null when the ledger has no rent figure: the text then uses the invoice / weekly amount.
+ */
+export function reminderRentQuote(
+  s: Pick<RentalBillingState, "mode" | "owing" | "rentOwed" | "dailyPlan">,
+  bal: { ledger: { owedByKind: { rent: number }; upcoming: { date: string; amount: number } | null } },
+): number | null {
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  if (s.mode === "stripe" && s.owing && !s.dailyPlan && s.rentOwed > 0.004) return r2(s.rentOwed);
+  const rentOwed = Number(bal.ledger.owedByKind?.rent ?? 0);
+  if (rentOwed > 0.004) return r2(rentOwed);
+  const up = bal.ledger.upcoming;
+  if (up && Number(up.amount) > 0.004) return r2(Number(up.amount));
+  return null;
+}
+
 /** Build each active rental's billing state. Stripe state comes from Stripe. */
 export async function loadBillingStates(admin: any, deps: ReminderDeps, today: string, opts: { rentalIds?: string[] } = {}): Promise<{ states: RentalBillingState[]; errors: number }> {
   let rq = admin.from("rentals")
@@ -368,8 +392,18 @@ export async function loadBillingStates(admin: any, deps: ReminderDeps, today: s
     try {
       const bal = await loadRenterBalance(admin, s.rentalId, { today });
       if (!bal) continue;
+      // The text quotes the rent for the week the link pays, never the whole balance
+      // (Damon, Jan 1 2027: "weekly payment of $803.02" for a $350 rent invoice, the rest a
+      // $50 late fee and a $403.02 toll bill). rentOwed and owing are left as they were, so
+      // which reminders go out does not change.
+      const rentBefore = s.rentOwed;
+      const quote = reminderRentQuote(s, bal);
+      if (quote != null) s.netDue = quote;
+      else if (s.owing && rentBefore > 0.004) s.netDue = Math.round(rentBefore * 100) / 100;
+      else if (!s.owing && s.weeklyRate > 0.004) s.netDue = Math.round(s.weeklyRate * 100) / 100;
+      // rentOwed keeps the shared-balance value it has had since Dec 19, so the late-fee
+      // screens that read it (Manage Late Fees status) show exactly what they showed before.
       const net = netBalanceDue(bal);
-      s.netDue = net;
       if (s.owing && bal.ledger.owedNow > 0.004) s.rentOwed = bal.ledger.owedNow;
       else if (!s.owing && net > 0.004) s.rentOwed = net;
     } catch {
