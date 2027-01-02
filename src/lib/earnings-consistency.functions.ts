@@ -31,7 +31,7 @@ async function readConsistency(data: { from: string; through: string }, userId: 
   const { readLivePartnerChargesTimed } = await import("./partner-statement-read.server");
   const { readLiveOwnerPnlFeeLines } = await import("./owner-pnl-fees-read.server");
   const { loadLedgerRows } = await import("./ledger-rows.server");
-  const { collectedFullInRange, ledgerToday, ledgerRentalFromRow } = await import("./rental-ledger");
+  const { collectedFullInRange, ledgerToday, ledgerRentalFromRow, rentalLedger } = await import("./rental-ledger");
   const { buildRangeCalendar } = await import("./week-calendar");
   const { buildPaymentsCashflowSummary } = await import("./payments-cashflow");
   const { buildEarningsOutlook } = await import("./earnings-outlook");
@@ -193,6 +193,24 @@ async function readConsistency(data: { from: string; through: string }, userId: 
     const fee = revenueCentsOfCollected({ id: payment.id ?? null, type: payment.type == null ? null : String(payment.type), notes: payment.notes == null ? null : String(payment.notes) }, balanceCents, balanceCents, links);
     upcomingPassThroughCents += Math.max(0, balanceCents - fee);
   }
+  // Calendar header vs day cells, and calendar late fees vs the ledger. Read-only.
+  const { monthWeekTotals } = await import("./week-calendar");
+  const cents = (v: number) => Math.round(v * 100);
+  const lead = new Date(`${cal.from}T00:00:00Z`).getUTCDay();
+  const weekTotalsCollectedCents = cents(monthWeekTotals(cal.days, lead).reduce((sum, w) => sum + w.collected, 0));
+  const daysRemainingCents = cents(cal.days.reduce((sum, d) => sum + d.remaining, 0));
+  const calendarLateFeeUnpaidCents = cents(cal.days.reduce((sum, d) => sum + d.scheduled
+    .filter((item) => item.label === "Late Fee" && item.status !== "paid")
+    .reduce((s, item) => s + Math.max(0, item.amount - item.applied.reduce((a, x) => a + x.amount, 0)), 0), 0));
+  let ledgerLateFeeUnpaidCents = 0;
+  for (const rental of rentals) {
+    if (String(rental.status ?? "active").trim().toLowerCase() !== "active") continue;
+    const ledger = rentalLedger({ today, rental, payments: rows.payments.filter((p) => p.rentalId === rental.id), dailyPlan: rows.plans.get(rental.id) ?? null, deals: rows.deals } as never);
+    for (const c of ledger.charges) {
+      if (c.label !== "Late Fee" || !c.dueDate || c.dueDate < data.from || c.dueDate > data.through) continue;
+      ledgerLateFeeUnpaidCents += cents(c.amount);
+    }
+  }
   const mismatches = earningsConsistency({
     revenueCents: overview.revenueCents,
     passThroughCents,
@@ -216,6 +234,10 @@ async function readConsistency(data: { from: string; through: string }, userId: 
     paymentsUpcomingCents: Math.round(cashflow.upcoming * 100),
     upcomingPassThroughCents,
     upcomingComparable: upcomingComparable(data.from, data.through, today),
+    calendarWeekTotalsCollectedCents: weekTotalsCollectedCents,
+    calendarDaysRemainingCents: daysRemainingCents,
+    calendarLateFeeUnpaidCents,
+    ledgerLateFeeUnpaidCents,
   });
   return { ok: mismatches.length === 0, mismatches };
 }

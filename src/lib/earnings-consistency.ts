@@ -32,6 +32,16 @@ export type ConsistencyInput = {
    * False for a past month or year, a future period, and a week: then the Upcoming check is skipped.
    */
   upcomingComparable?: boolean;
+  /**
+   * Payments calendar, header vs day cells. Header Collected is cash by paid date; day "Paid" pills are by due date.
+   * The Week Totals bridge the two (Incl./Excl. month-boundary notes), so the Week Totals must add up to header Collected.
+   * Header Projected is header Collected plus Remaining, and Remaining is the sum of the day Due/Overdue amounts.
+   */
+  calendarWeekTotalsCollectedCents?: number;
+  calendarDaysRemainingCents?: number;
+  /** Unpaid "Late Fee" items on the calendar in the period, and the late fees the ledger (Bookings, Overview, profiles) owes for due dates in the period. */
+  calendarLateFeeUnpaidCents?: number;
+  ledgerLateFeeUnpaidCents?: number;
 };
 
 /** True when the period in view holds all of Payments Upcoming: it starts on or before today and ends on or after today's month end. */
@@ -86,6 +96,15 @@ export function earningsConsistency(input: ConsistencyInput): ConsistencyMismatc
   }
   if (!near(input.calendarProjectedCents, input.calendarCollectedCents + input.calendarRemainingCents)) {
     out.push({ check: "Calendar", detail: "Projected does not equal Collected plus Remaining." });
+  }
+  if (input.calendarWeekTotalsCollectedCents != null && !near(input.calendarWeekTotalsCollectedCents, input.calendarCollectedCents)) {
+    out.push({ check: "Calendar", detail: "Calendar Week Totals do not add up to the header Collected." });
+  }
+  if (input.calendarDaysRemainingCents != null && !near(input.calendarDaysRemainingCents, input.calendarRemainingCents)) {
+    out.push({ check: "Calendar", detail: "Calendar day amounts still due do not add up to the header Remaining." });
+  }
+  if (input.calendarLateFeeUnpaidCents != null && input.ledgerLateFeeUnpaidCents != null && !near(input.calendarLateFeeUnpaidCents, input.ledgerLateFeeUnpaidCents)) {
+    out.push({ check: "Late Fees", detail: "Calendar late fees do not match the late fees Bookings and Overview owe." });
   }
   if (!near(input.calendarCashCents, input.paymentsCollectedCents)) {
     out.push({ check: "Collected", detail: "Calendar cash does not match Payments Collected." });

@@ -2,6 +2,7 @@ import { isRentRowCovered, type DailyRentPlan, type StandingPayment } from "@/li
 import { ledgerToday } from "@/lib/rental-ledger";
 import { dueDayEt, isDueToday, isPastDueDay } from "@/lib/due-today";
 import { paymentDealDue } from "@/lib/payment-deal";
+import { paymentCategory } from "@/lib/payment-category";
 
 /**
  * The single driver Payment / Deposit status calculation. Derived only from
@@ -52,6 +53,14 @@ const FAILED = new Set(["failed", "unpaid"]);
 const LATE = new Set(["late", "overdue", "past_due", "collections"]);
 const ACTIVE_RENTAL = new Set(["active", "pending", "reserved"]);
 
+/** A toll, ticket, citation or violation bill: owed on Payments, never part of the renter's rent status. */
+export function isSeparateBill(p: { type?: string | null; reason?: string | null; notes?: string | null }): boolean {
+  const cat = paymentCategory({ type: p.type ?? null, reason: p.reason ?? null, notes: p.notes ?? null });
+  if (cat === "toll" || cat === "ticket") return true;
+  const text = `${p.type ?? ""} ${p.reason ?? ""} ${p.notes ?? ""}`.toLowerCase();
+  return /\b(violation|citation)s?\b/.test(text);
+}
+
 /**
  * Precedence: Failed > Overdue > Partial > Due > Not Due > Current > —.
  * A problem anywhere on the account wins over good standing elsewhere.
@@ -68,7 +77,10 @@ export function derivePaymentStatus(
   // The America/New_York calendar day, the same "today" the shared ledger uses
   // (rental-ledger.ts), so a row due today is not Overdue after 7 PM ET.
   const day = ledgerToday(today);
-  const rows = payments.filter((p) => (p.type ?? "rent") !== "deposit" && !EXCLUDED.has(p.status ?? ""));
+  // A renter's status (Current, Due Today, Overdue) is based on rent only (Dolmar, Dec 30 2026). An unpaid
+  // toll, ticket, citation or violation bill is a separate charge: the bill can be past due on Payments,
+  // but it never makes the renter past due on rent (James Smith Jr read Overdue from his $66.47 toll alone).
+  const rows = payments.filter((p) => (p.type ?? "rent") !== "deposit" && !EXCLUDED.has(p.status ?? "") && !isSeparateBill(p));
   // A payments row is one charge; a retry that succeeds moves the same row to
   // paid. A row still marked failed but with nothing left owing is resolved too.
   // Rent paid on another row for the same week (a Payment Link, cash) settles it too,
