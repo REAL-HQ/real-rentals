@@ -103,6 +103,8 @@ export const TABS: readonly TabDef[] = [
   { id: "deposits_ledger", label: "Reservation Fees", icon: Banknote, minTier: "manager", description: "Stripe Refunds, Reservation Fees Held And The Period Net" },
   { id: "vehicles", label: "Vehicles", icon: Car, minTier: "coordinator", group: "FLEET", description: "Fleet Inventory & Vehicle Status" },
   { id: "fleet_inbox", label: "Inbox", icon: Inbox, minTier: "coordinator", group: "FLEET", description: "Drop Fleet Files — Sorted, Matched To Vehicles And Ready For Review" },
+  // Renewals (Dolmar, Jan 2 2027): registration, insurance, licenses and service dates with cost totals.
+  { id: "renewals", label: "Renewals", icon: CalendarClock, minTier: "manager", group: "FLEET", description: "" },
   { id: "maintenance", label: "Service", icon: Wrench, minTier: "manager", group: "FLEET", description: "Maintenance, Inspections And Issues" },
   { id: "inspections", label: "Inspections", icon: ClipboardCheck, minTier: "coordinator", description: "Pre-Delivery And Return Checklists With Photo Proof" },
   // Issues lives inside Service as its third toggle (Dolmar, Nov 30 2026). No rail

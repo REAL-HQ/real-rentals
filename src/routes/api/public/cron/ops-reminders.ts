@@ -469,6 +469,21 @@ async function handle(request: Request): Promise<Response> {
     }
   }
 
+  // ---- Renewal Reminders (default OFF): one team email for registration,
+  // insurance, license and service dates that reached 60 / 30 / 7 days or
+  // their expiry day. Team inbox only; each item + threshold claimed once.
+  let renewalReminders = "off";
+  if (on("renewal_reminders")) {
+    try {
+      const { runRenewalReminders } = await import("@/lib/renewals.server");
+      const res = await runRenewalReminders(supabaseAdmin);
+      renewalReminders = res.status === "sent" ? `sent:${res.items}` : res.status;
+    } catch (err) {
+      renewalReminders = "error";
+      console.error("[ops-reminders] renewal reminders failed", err);
+    }
+  }
+
   // ---- Stripe Charge Reconciliation (default OFF): succeeded charges with no
   // payments row. Read-only against Stripe. One team alert per charge id.
   // The team-alert kind is also default off, so both switches must be on.
@@ -511,6 +526,7 @@ async function handle(request: Request): Promise<Response> {
   return Response.json({
     ok: true,
     stripe_charge_check: stripeChargeCheck,
+    renewal_reminders: renewalReminders,
     stripe_link_check: stripeLinkCheck,
     past_due_sent: pastDue,
     team_past_due_alerts: teamPastDue,

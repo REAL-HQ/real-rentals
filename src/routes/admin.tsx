@@ -149,6 +149,7 @@ const DepositLedgerPanel = lazyNamed(() => import("@/components/admin/DepositLed
 const VehicleTurnaround = lazyNamed(() => import("@/components/admin/VehicleTurnaround").then((m) => m.VehicleTurnaround));
 const RenewalsDue = lazyNamed(() => import("@/components/admin/RenewalsDue").then((m) => m.RenewalsDue));
 const FleetAvailability = lazyNamed(() => import("@/components/admin/FleetAvailability").then((m) => m.FleetAvailability));
+const RenewalsPanel = lazyNamed(() => import("@/components/admin/RenewalsPanel").then((m) => m.RenewalsPanel));
 const FleetInboxPanel = lazyNamed(() => import("@/components/admin/FleetInboxPanel").then((m) => m.FleetInboxPanel));
 const BookingsWorkspace = lazyNamed(() => import("@/components/admin/BookingsWorkspace").then((m) => m.BookingsWorkspace));
 
@@ -1288,6 +1289,7 @@ function Admin() {
                 }}
               />
             )}
+            {tab === "renewals" && tierAllows(tier, "manager") && <RenewalsPanel />}
             {tab === "fleet_inbox" && <FleetInboxPanel isManager={tierAllows(tier, "manager")} />}
             {tab === "partners" && <PartnersPanel externalSearch={partnerSearch} />}
             {tab === "documents" && <DocumentsPanel isOwner={tier === "owner"} />}
