@@ -13,7 +13,7 @@ process.env.SUPABASE_PUBLISHABLE_KEY ??= "dummy";
 process.env.SUPABASE_SERVICE_ROLE_KEY ??= "dummy";
 
 import { autopayActiveFromSubscription, nextChargeOnFromSubscription } from "../src/lib/autopay-status";
-import { PREPAID_SHIFT_SWITCH_KEY, pendingRenewal, prepaidCyclePlan } from "../src/lib/prepaid-cycle";
+import { PREPAID_SHIFT_SWITCH_KEY, pendingRenewal, prepaidCyclePlan, spreadMultiWeekRows } from "../src/lib/prepaid-cycle";
 import { applyPrepaidCycle } from "../src/lib/prepaid-cycle.server";
 import { WEEK_SECONDS } from "../src/lib/pay-early";
 import { easternDateOf } from "../src/lib/rent-reminders";
@@ -212,6 +212,18 @@ describe("applyPrepaidCycle", () => {
     expect(upd[0].args[1].metadata.prepaid_weeks).toBe("2027-01-08");
     expect(db._state.rentals[0]).toMatchObject({ autopay_active: true, autopay_next_charge_on: "2027-01-15" });
     expect(db._state.notifications.filter((n: Row) => n.title === "Prepaid Week Skipped")).toHaveLength(1);
+  });
+  test("one $700 row for two weeks moves autopay two weeks (Stripe test mode, Dec 31)", async () => {
+    const db = fakeDb(seed([paidRow("2027-01-08", 700)]));
+    const st = fakeStripe();
+    const res = await applyPrepaidCycle(db, st.client, { rentalId: RENTAL, paymentId: "x" }, { nowSeconds: () => DEC31_3PM });
+    expect(res.status).toBe("applied");
+    expect(st.calls.find((c) => c.op === "sub.update")?.args[1].trial_end).toBe(JAN1 + 3 * WEEK_SECONDS);
+    expect(db._state.rentals[0].autopay_next_charge_on).toBe("2027-01-22");
+  });
+  test("spreadMultiWeekRows: only paid rent rows of two weeks or more are split", () => {
+    const rows = spreadMultiWeekRows([paidRow("2027-01-08", 875), paidRow("2027-01-01", 350), { ...paidRow("2027-01-15", 700), status: "void" }], 350);
+    expect(rows.map((r) => [r.due_date, r.amount, r.status])).toEqual([["2027-01-08", 350, "paid"], ["2027-01-15", 525, "paid"], ["2027-01-01", 350, "paid"], ["2027-01-15", 700, "void"]]);
   });
   test("a half-week payment moves nothing", async () => {
     const db = fakeDb(seed([paidRow("2027-01-08", 175)]));
