@@ -93,6 +93,7 @@
     "test:partner-portal": "bun test scripts/partner-portal.test.ts scripts/partner-portal-db.test.ts",
     "test:earnings-hub": "bun test scripts/earnings-hub.test.ts && bun test scripts/chart-month.test.ts",
     "test:failed-payment-sms": "bun test scripts/failed-payment-sms-due-today.test.ts",
+    "test:demo-workspace": "bun test scripts/demo-workspace.test.ts",
     "test:vehicles-export": "bun test scripts/vehicles-export.test.ts",
     "test:installable-app": "node scripts/installable-app.test.mjs"
   },
