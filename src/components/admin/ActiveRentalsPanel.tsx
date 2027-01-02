@@ -244,6 +244,7 @@ export function ActiveRentalsPanel({
           <table className="w-full table-fixed text-left text-sm" data-testid="active-rentals-table">
             <thead className="text-[11px] font-semibold text-[#55555E]">
               <tr className="border-b border-[#EDEDF0]">
+                <th scope="col" className="w-9 px-1 py-2.5 text-center font-semibold" aria-label="Row Number">#</th>
                 <SortableColumnHeader label="Driver" className="w-[14%] px-2 py-2.5 font-semibold" {...sorted.header("driver")} />
                 <SortableColumnHeader label="Vehicle" className="w-[21%] px-2 py-2.5 font-semibold" {...sorted.header("vehicle")} />
                 <SortableColumnHeader label="Started" className="w-[14%] px-2 py-2.5 font-semibold" {...sorted.header("started")} />
@@ -255,7 +256,7 @@ export function ActiveRentalsPanel({
               </tr>
             </thead>
             <tbody>
-              {sorted.rows.map((row) => {
+              {sorted.rows.map((row, index) => {
                 const vehiclePlate = (row.vehicleLabel || "").split(" · ").slice(1).join(" · ") || null;
                 const fee = fees.get(row.id);
                 // Late shows the fees recorded on the unpaid rent rows, the same figure as Fees in the Due cell,
@@ -275,6 +276,7 @@ export function ActiveRentalsPanel({
                       rowHref(bookingRowSearch("active", row.id)),
                     )}
                   >
+                    <td className="w-9 px-1 py-2 text-center tabular-nums text-muted-foreground" data-testid="booking-row-number">{index + 1}</td>
                     <td className="px-2 py-2 align-middle font-medium text-[#111114]">
                       <DriverProfileName name={row.driverName} renterId={row.applicationId} className="block truncate" />
                       {row.renterTags ? <RenterTags tags={row.renterTags} className="mt-0.5 flex-wrap" /> : null}

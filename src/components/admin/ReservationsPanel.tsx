@@ -357,6 +357,7 @@ export function ReservationsPanel({
           <table className="w-full table-fixed text-left text-sm" data-testid="reserved-table">
             <thead className="text-[11px] font-semibold text-[#55555E]">
               <tr className="border-b border-[#EDEDF0]">
+                <th scope="col" className="w-9 px-1 py-2.5 text-center font-semibold" aria-label="Row Number">#</th>
                 <SortableColumnHeader label="Driver" className="w-[15%] px-2 py-2.5 font-semibold" {...sorted.header("driver")} />
                 <SortableColumnHeader label="Vehicle" className="w-[25%] px-2 py-2.5 font-semibold" {...sorted.header("vehicle")} />
                 <SortableColumnHeader label="Reserved" className="w-[12%] px-2 py-2.5 font-semibold" {...sorted.header("reserved")} />
@@ -367,7 +368,7 @@ export function ReservationsPanel({
               </tr>
             </thead>
             <tbody>
-              {sorted.rows.map((row) => {
+              {sorted.rows.map((row, index) => {
                 const fee = reservationFeeLabel(row.depositStatus, feeOn);
                 const feeLine = fee === "Unpaid" ? unpaidReservationFeeLine(row.feeAmount ?? row.depositAmount, row.feeDueDate) : "";
                 return (
@@ -382,6 +383,7 @@ export function ReservationsPanel({
                       rowHref(bookingRowSearch("reserved", row.id)),
                     )}
                   >
+                    <td className="w-9 px-1 py-2 text-center tabular-nums text-muted-foreground" data-testid="booking-row-number">{index + 1}</td>
                     <td className="px-2 py-2 align-middle font-medium text-[#111114]">
                       {row.driverName ? (
                         <DriverProfileName name={row.driverName} renterId={row.applicationId} className="block truncate" />
@@ -503,7 +505,7 @@ export function ReservationsPanel({
                   </tr>
                 );
               })}
-              {shownAwaiting.map((fee) => {
+              {shownAwaiting.map((fee, awaitingIndex) => {
                 const line = unpaidReservationFeeLine(fee.amount, fee.dueDate);
                 return (
                   <tr
@@ -513,6 +515,7 @@ export function ReservationsPanel({
                     data-payment-id={fee.paymentId}
                     {...rowOpenProps(() => void navigate({ to: "/admin", search: { tab: "drivers", id: fee.applicationId } as never }))}
                   >
+                    <td className="w-9 px-1 py-2 text-center tabular-nums text-muted-foreground" data-testid="booking-row-number">{sorted.rows.length + awaitingIndex + 1}</td>
                     <td className="px-2 py-2 align-middle font-medium text-[#111114]">
                       <span className="block truncate">{fee.driverName ?? "—"}</span>
                     </td>

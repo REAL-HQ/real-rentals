@@ -482,6 +482,7 @@ export function BookingsPanel({
           <table className="w-full table-fixed text-sm">
             <thead className="bg-[#FAFAFB] text-left text-xs text-muted-foreground">
               <tr>
+                <th scope="col" className="w-9 px-1 py-2 text-center font-medium" aria-label="Row Number">#</th>
                 <SortableColumnHeader label="Driver" className={`${widths.driver} px-2 py-2 font-medium`} {...sorted.header("driver")} />
                 <SortableColumnHeader label="Vehicle" className={`${widths.vehicle} px-2 py-2 font-medium`} {...sorted.header("vehicle")} />
                 <SortableColumnHeader label="Dates" className={`${widths.dates} px-2 py-2 font-medium`} {...sorted.header("dates")} />
@@ -493,13 +494,14 @@ export function BookingsPanel({
               </tr>
             </thead>
             <tbody>
-              {sorted.rows.map((b) => (
+              {sorted.rows.map((b, index) => (
                 <tr
                   key={b.id}
                   data-booking={b.id}
                   className={`border-t border-border ${ROW_OPEN_CLASS}`}
                   {...rowOpenProps(() => setViewing(b.id), rowHref({ ...listSearch(), id: b.id }))}
                 >
+                  <td className="w-9 px-1 py-2 text-center tabular-nums text-muted-foreground" data-testid="booking-row-number">{index + 1}</td>
                   <td className="px-2 py-2 align-top">
                     <DriverCell b={b} />
                   </td>
