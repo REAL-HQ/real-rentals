@@ -14,6 +14,7 @@ import { listPickupSlots } from "@/lib/pickup-schedule.functions";
 import type { PickupSlot } from "@/lib/pickup-schedule";
 import { easternParts } from "@/lib/rent-reminders";
 import { reservationPickupDate } from "@/lib/reservations";
+import { defaultStartForVehicle, futureAssignCheck } from "@/lib/future-assign";
 
 const input = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm";
 const primary =
@@ -64,7 +65,7 @@ export function ReserveCarDialog({
   const loadSlots = useServerFn(listPickupSlots);
   const [slots, setSlots] = useState<PickupSlot[]>([]);
   const [fieldRep, setFieldRep] = useState<string | null>(null);
-  const [vehicles, setVehicles] = useState<Array<{ id: string; unit_number: string | null; year: number | null; make: string | null; model: string | null; license_plate?: string | null; vin?: string | null; status: string | null }>>([]);
+  const [vehicles, setVehicles] = useState<Array<{ id: string; unit_number: string | null; year: number | null; make: string | null; model: string | null; license_plate?: string | null; vin?: string | null; status: string | null; available_from?: string | null }>>([]);
   const [people, setPeople] = useState<ApprovedDriverOption[]>([]);
   const [personId, setPersonId] = useState(applicationId ?? "");
   const [vehicleId, setVehicleId] = useState<string | null>(null);
@@ -74,6 +75,23 @@ export function ReserveCarDialog({
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
   const bookingPickup = intent === "book_pickup";
+  const chosenVehicle = vehicleId ? vehicles.find((v) => v.id === vehicleId) ?? null : null;
+  // Dated availability: a future-dated car's pickup is on or after its Available From day.
+  const chosenFrom = chosenVehicle?.available_from ?? null;
+  const dateCheck = chosenVehicle ? futureAssignCheck(chosenVehicle, pickupDate) : null;
+  const dateError = dateCheck && !dateCheck.ok && dateCheck.code !== "status" ? dateCheck.error : null;
+  const visibleSlots = chosenFrom ? slots.filter((s) => s.date >= chosenFrom) : slots;
+  const pickVehicle = (id: string | null) => {
+    setVehicleId(id);
+    const v = id ? vehicles.find((x) => x.id === id) : null;
+    if (!v) return;
+    const next = defaultStartForVehicle(v, pickupDate);
+    if (next && next !== pickupDate) {
+      setPickupDate(next);
+      const onDay = slots.find((s) => s.date === next);
+      if (onDay) setPickupTime(onDay.time);
+    }
+  };
   const lockedDate = reservationPickupDate(defaultPickupDate);
 
   useEffect(() => {
@@ -105,6 +123,8 @@ export function ReserveCarDialog({
       .then((rows) => {
         setVehicles(rows);
         if (defaultVehicleId && !rows.some((v) => v.id === defaultVehicleId)) setVehicleId(null);
+        const preset = defaultVehicleId ? rows.find((v) => v.id === defaultVehicleId) : null;
+        if (preset?.available_from) setPickupDate((cur) => defaultStartForVehicle(preset, cur) || cur);
       })
       .catch(() => setVehicles([]));
     if (!applicationId) {
@@ -122,6 +142,10 @@ export function ReserveCarDialog({
     }
     if (!vehicleId) {
       toast.error("Pick A Vehicle");
+      return;
+    }
+    if (dateError) {
+      toast.error(dateError);
       return;
     }
     if (pickupLocation.trim().length < 3) {
@@ -180,12 +204,12 @@ export function ReserveCarDialog({
             </Field>
           ) : null}
           <Field label="Vehicle">
-            <VehicleCombobox vehicles={vehicles} value={vehicleId} onChange={setVehicleId} allowNone={false} />
+            <VehicleCombobox vehicles={vehicles} value={vehicleId} onChange={pickVehicle} allowNone={false} />
           </Field>
-          {slots.length ? (
+          {visibleSlots.length ? (
             <Field label={`Open Pickup Slots${fieldRep ? ` (Field Rep: ${fieldRep})` : ""}`}>
               <div className="flex flex-wrap gap-2" aria-label="Open Pickup Slots">
-                {slots.slice(0, 9).map((s) => {
+                {visibleSlots.slice(0, 9).map((s) => {
                   const on = s.date === pickupDate && s.time === pickupTime;
                   return (
                     <button
@@ -207,12 +231,13 @@ export function ReserveCarDialog({
           ) : null}
           <div className="grid grid-cols-2 gap-3">
             <Field label="Pickup Date">
-              <input className={input} type="date" value={pickupDate} onChange={(e) => setPickupDate(e.target.value)} aria-label="Pickup Date" required />
+              <input className={`${input}${dateError ? " border-[#DC2626]" : ""}`} type="date" value={pickupDate} min={chosenFrom ?? undefined} onChange={(e) => setPickupDate(e.target.value)} aria-label="Pickup Date" aria-invalid={dateError ? true : undefined} required />
             </Field>
             <Field label="Pickup Time">
               <input className={input} type="time" value={pickupTime} onChange={(e) => setPickupTime(e.target.value)} aria-label="Pickup Time" required />
             </Field>
           </div>
+          {dateError ? <p role="alert" data-testid="pickup-date-error" className="-mt-1 text-xs font-medium text-[#DC2626]">{dateError}</p> : null}
           <Field label="Pickup Location">
             <textarea className={`${input} min-h-20 resize-y`} value={pickupLocation} onChange={(e) => setPickupLocation(e.target.value)} placeholder="Street Address, City, State" aria-label="Pickup Location" maxLength={180} required />
           </Field>
@@ -224,7 +249,7 @@ export function ReserveCarDialog({
           <button type="button" className={secondary} onClick={() => onOpenChange(false)}>
             Cancel
           </button>
-          <button type="button" className={primary} disabled={busy} onClick={() => void submit()}>
+          <button type="button" className={primary} disabled={busy || !!dateError} onClick={() => void submit()}>
             {busy ? "Saving…" : bookingPickup ? "Book Pickup" : "Reserved"}
           </button>
         </DialogFooter>

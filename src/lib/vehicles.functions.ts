@@ -1311,6 +1311,16 @@ async function applySection(
       .maybeSingle();
     if (!before) return { ok: false, error: "That vehicle no longer exists." };
 
+    // Dated availability: on a car already assigned ahead (a reservation,
+    // hold, or Approved applicant's terms), Available From may not move past
+    // that Start Date. Clearing it is always allowed.
+    if (typeof patch.available_from === "string" && patch.available_from !== (before as { available_from?: string | null }).available_from) {
+      const { earliestAssignedStart } = await import("@/lib/future-assign.server");
+      const { availableFromEditRefusal } = await import("@/lib/future-assign");
+      const refusal = availableFromEditRefusal(patch.available_from, await earliestAssignedStart(supabaseAdmin, data.id));
+      if (refusal) return { ok: false, error: refusal, field: "available_from" };
+    }
+
     // A status field in a drawer is still a way out of the fleet, so it has to
     // obey the same rule as the Archive button rather than being a quieter
     // route around it: a car on an active rental cannot leave, because the

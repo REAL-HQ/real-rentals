@@ -10,11 +10,23 @@
  * trigger enforces), an archived row, or any status other than Maintenance or
  * Unavailable (Sold, Retired, Archived, Rented, Reserved and the rest are
  * left alone). A skipped car keeps its date and is logged once per day.
+ *
+ * A car already assigned ahead of its date (src/lib/future-assign.ts) is
+ * never made Available for someone else: a Maintenance or Unavailable car
+ * with a reservation or hold on it flips to Reserved (Pending Reservation for
+ * a pending hold) instead, and a car already Reserved or Pending Reservation
+ * only has its date cleared.
  */
 import { availableFromIso, easternTodayIso } from "@/lib/listing-availability";
 import { rentalReadyItems } from "@/lib/vehicle-readiness";
+import { heldStatusForRental } from "@/lib/future-assign";
 
 export const FLIPPABLE_STATUSES = ["maintenance", "unavailable"] as const;
+/** Held statuses: on the date only available_from is cleared. */
+export const HELD_STATUSES = ["reserved", "pending_reservation"] as const;
+/** Rentals that hold a car ahead of its start. */
+export const HOLD_RENTAL_STATUSES = ["reserved", "on_hold", "pending_reservation"] as const;
+export type FlipTarget = "available" | "reserved" | "pending_reservation";
 
 export type FlipCandidate = {
   id: string;
@@ -26,22 +38,24 @@ export type FlipCandidate = {
 };
 
 export type FlipDecision =
-  | { id: string; action: "flip"; from: string; available_from: string }
+  | { id: string; action: "flip"; from: string; to: FlipTarget; available_from: string }
+  | { id: string; action: "clear"; from: string; available_from: string }
   | { id: string; action: "skip"; reason: "on_rent" | "not_rental_ready" | "status" | "archived" | "not_due"; missing?: string[]; available_from: string | null };
 
 /** Pure decision for one car. `missing` is the Rental Ready gaps (empty = ready). */
 export function decideAvailableFromFlip(
   v: FlipCandidate,
-  opts: { today: string; onRent: boolean; missing: string[] },
+  opts: { today: string; onRent: boolean; missing: string[]; held?: "reserved" | "pending_reservation" | null },
 ): FlipDecision {
   const from = availableFromIso(v);
   if (!from || from > opts.today) return { id: v.id, action: "skip", reason: "not_due", available_from: from };
   if (v.archived_at) return { id: v.id, action: "skip", reason: "archived", available_from: from };
   const status = String(v.status ?? "").trim().toLowerCase();
+  if ((HELD_STATUSES as readonly string[]).includes(status)) return { id: v.id, action: "clear", from: status, available_from: from };
   if (!(FLIPPABLE_STATUSES as readonly string[]).includes(status)) return { id: v.id, action: "skip", reason: "status", available_from: from };
   if (opts.onRent) return { id: v.id, action: "skip", reason: "on_rent", available_from: from };
   if (opts.missing.length) return { id: v.id, action: "skip", reason: "not_rental_ready", missing: opts.missing, available_from: from };
-  return { id: v.id, action: "flip", from: status, available_from: from };
+  return { id: v.id, action: "flip", from: status, to: opts.held ?? "available", available_from: from };
 }
 
 type Admin = any;
@@ -54,17 +68,17 @@ async function rentalReadyMissing(admin: Admin, v: Record<string, unknown>): Pro
   return rentalReadyItems(v).filter((i) => !i.done).map((i) => i.label);
 }
 
-export type FlipRunResult = { today: string; due: number; flipped: string[]; skipped: Array<{ id: string; reason: string; missing?: string[] }>; errors: Array<{ id: string; error: string }> };
+export type FlipRunResult = { today: string; due: number; flipped: string[]; cleared: string[]; skipped: Array<{ id: string; reason: string; missing?: string[] }>; errors: Array<{ id: string; error: string }> };
 
 export async function flipDueAvailableFrom(admin: Admin, now: Date = new Date()): Promise<FlipRunResult> {
   const today = easternTodayIso(now);
-  const result: FlipRunResult = { today, due: 0, flipped: [], skipped: [], errors: [] };
+  const result: FlipRunResult = { today, due: 0, flipped: [], cleared: [], skipped: [], errors: [] };
   const { data: rows, error } = await admin
     .from("vehicles")
     .select("id,status,available_from,archived_at,unit_number,license_plate,year,make,model,vin,weekly_rate")
     .not("available_from", "is", null)
     .lte("available_from", today)
-    .in("status", [...FLIPPABLE_STATUSES])
+    .in("status", [...FLIPPABLE_STATUSES, ...HELD_STATUSES])
     .limit(500);
   if (error) {
     // Before the migration adds available_from the read fails: nothing to do.
@@ -81,11 +95,52 @@ export async function flipDueAvailableFrom(admin: Admin, now: Date = new Date())
     .eq("status", "active")
     .in("vehicle_id", due.map((v) => v.id));
   const onRent = new Set(((active ?? []) as Array<{ vehicle_id: string | null }>).map((r) => r.vehicle_id).filter(Boolean) as string[]);
+  // Cars already assigned ahead (a reservation or hold): never flipped to Available.
+  const { data: holds, error: holdsErr } = await admin
+    .from("rentals")
+    .select("vehicle_id,status")
+    .in("status", [...HOLD_RENTAL_STATUSES])
+    .in("vehicle_id", due.map((v) => v.id));
+  if (holdsErr) {
+    result.errors.push({ id: "*", error: `Could not read holds: ${String(holdsErr.message ?? holdsErr)}` });
+    return result;
+  }
+  const held = new Map<string, "reserved" | "pending_reservation">();
+  for (const h of (holds ?? []) as Array<{ vehicle_id: string | null; status: string | null }>) {
+    if (!h.vehicle_id) continue;
+    // A firm reservation wins over a pending hold.
+    const s = heldStatusForRental(h.status);
+    if (held.get(h.vehicle_id) !== "reserved") held.set(h.vehicle_id, s);
+  }
 
   for (const v of due) {
-    const missing = await rentalReadyMissing(admin, v);
-    const d = decideAvailableFromFlip(v, { today, onRent: onRent.has(v.id), missing });
     const label = [v.unit_number, v.license_plate].filter(Boolean).join(" ") || v.id;
+    const isHeldStatus = (HELD_STATUSES as readonly string[]).includes(String(v.status ?? "").toLowerCase());
+    const missing = isHeldStatus ? [] : await rentalReadyMissing(admin, v);
+    const d = decideAvailableFromFlip(v, { today, onRent: onRent.has(v.id), missing, held: held.get(v.id) ?? null });
+    if (d.action === "clear") {
+      const { data: cleared } = await admin
+        .from("vehicles")
+        .update({ available_from: null })
+        .eq("id", v.id)
+        .eq("status", d.from)
+        .eq("available_from", d.available_from)
+        .select("id");
+      if (cleared && cleared.length) {
+        result.cleared.push(v.id);
+        try {
+          await admin.from("audit_log").insert({
+            action: "vehicle.available_from_cleared",
+            entity_type: "vehicle",
+            entity_id: v.id,
+            actor_email: "system:available-from",
+            summary: `${label} reached its available date ${d.available_from} already ${d.from === "reserved" ? "Reserved" : "Pending Reservation"}; date cleared, status unchanged`,
+            metadata: { status: d.from, available_from: d.available_from, day: today },
+          });
+        } catch { /* the audit row must not undo the change */ }
+      }
+      continue;
+    }
     if (d.action === "skip") {
       result.skipped.push({ id: v.id, reason: d.reason, missing: d.missing });
       await logOncePerDay(admin, v.id, today, {
@@ -99,7 +154,7 @@ export async function flipDueAvailableFrom(admin: Admin, now: Date = new Date())
     // so a repeat run or a staff change in between does nothing.
     const { data: updated, error: upErr } = await admin
       .from("vehicles")
-      .update({ status: "available", available_from: null })
+      .update({ status: d.to, available_from: null })
       .eq("id", v.id)
       .eq("status", d.from)
       .eq("available_from", d.available_from)
@@ -121,12 +176,12 @@ export async function flipDueAvailableFrom(admin: Admin, now: Date = new Date())
         entity_type: "vehicle",
         entity_id: v.id,
         actor_email: "system:available-from",
-        summary: `${label} switched from ${d.from === "maintenance" ? "Maintenance" : "Unavailable"} to Available on its available date ${d.available_from}`,
-        metadata: { from_status: d.from, to_status: "available", available_from: d.available_from, day: today },
+        summary: `${label} switched from ${d.from === "maintenance" ? "Maintenance" : "Unavailable"} to ${d.to === "available" ? "Available" : d.to === "reserved" ? "Reserved (already assigned)" : "Pending Reservation (already assigned)"} on its available date ${d.available_from}`,
+        metadata: { from_status: d.from, to_status: d.to, available_from: d.available_from, day: today },
       });
     } catch { /* the audit row must not undo the flip */ }
   }
-  if (result.flipped.length || result.skipped.length || result.errors.length) console.log("[available-from] sweep", JSON.stringify(result));
+  if (result.flipped.length || result.cleared.length || result.skipped.length || result.errors.length) console.log("[available-from] sweep", JSON.stringify(result));
   return result;
 }
 

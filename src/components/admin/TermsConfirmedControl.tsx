@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { VehicleCombobox, type VehicleComboboxVehicle } from "./VehicleCombobox";
+import { defaultStartForVehicle, futureAssignCheck } from "@/lib/future-assign";
 import { MOVE_FORWARD_LABEL, confirmTermsPaymentSummary, dialogOutstandingBlockers, parseStaffTerms, type StaffTermsState } from "@/lib/staff-terms";
 
 export type MoveForwardSubmit = (args: { terms: { weekly_rate: string; reservation_fee: string; deposit: string; start_date: string; vehicle_id: string }; retry: boolean; licenseNumber?: string }) => Promise<{ ok: boolean; error?: string; delivery?: string }>;
@@ -70,6 +71,9 @@ export function TermsConfirmedControl({
     licenseNumber: licence,
   });
   const pay = confirmTermsPaymentSummary(weekly, reservation);
+  // Dated availability: a future-dated car starts on or after its Available From day.
+  const dateCheck = chosen && start ? futureAssignCheck(chosen, start) : null;
+  const dateError = dateCheck && !dateCheck.ok && dateCheck.code !== "status" ? dateCheck.error : null;
 
   async function retry() {
     if (!latest || busy) return;
@@ -90,6 +94,7 @@ export function TermsConfirmedControl({
     if (busy) return;
     const parsed = parseStaffTerms({ weekly_rate: weekly, reservation_fee: reservation, deposit, start_date: start, vehicle_id: vehicle });
     if (!parsed.ok) { setError(parsed.error); return; }
+    if (dateError) { setError(dateError); return; }
     setBusy(true);
     setError(null);
     try {
@@ -139,7 +144,8 @@ export function TermsConfirmedControl({
             </div>
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor="mf-start">Start Date</Label>
-              <Input id="mf-start" type="date" value={start} onChange={(e) => setStart(e.target.value)} />
+              <Input id="mf-start" type="date" value={start} min={chosen?.available_from ?? undefined} aria-invalid={dateError ? true : undefined} className={dateError ? "border-[#DC2626]" : undefined} onChange={(e) => setStart(e.target.value)} />
+              {dateError ? <p role="alert" data-testid="move-forward-date-error" className="text-[11px] font-medium text-[#DC2626]">{dateError}</p> : null}
             </div>
             <div className="grid min-w-0 gap-1.5">
               <Label htmlFor="mf-reservation">Reservation ($)</Label>
@@ -154,7 +160,11 @@ export function TermsConfirmedControl({
               <VehicleCombobox
                 vehicles={vehicleOptions}
                 value={vehicle || null}
-                onChange={(id) => setVehicle(id ?? "")}
+                onChange={(id) => {
+                  setVehicle(id ?? "");
+                  const v = id ? vehicles.find((x) => x.id === id) : null;
+                  if (v) setStart((cur) => defaultStartForVehicle(v, cur) || cur);
+                }}
                 allowNone={false}
                 placeholder="Choose Vehicle"
                 aria-label="Vehicle"

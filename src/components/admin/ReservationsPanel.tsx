@@ -565,6 +565,7 @@ export function ReservationsPanel({
           driverName={switchRow.driverName}
           currentVehicleLabel={[switchRow.vehicleLabel, switchRow.plate].filter(Boolean).join(" · ") || null}
           currentRate={typeof switchRow.weeklyRate === "number" ? switchRow.weeklyRate : null}
+          pickupDate={switchRow.pickupDate ?? null}
           onSwitched={refresh}
         />
       ) : null}

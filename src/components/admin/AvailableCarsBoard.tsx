@@ -9,6 +9,8 @@ import { EmptyState } from "./ui";
 import { assignCarFromBoard, listAssignableDrivers, listAvailableCars } from "@/lib/available-cars.functions";
 import { SLOT_LABELS } from "@/lib/photo-studio";
 import { formatStatusLabel } from "@/lib/ui-display-labels";
+import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
+import { futureAssignPill } from "@/lib/future-assign";
 
 type Car = Awaited<ReturnType<typeof listAvailableCars>>["cars"][number];
 
@@ -68,7 +70,9 @@ export function AvailableCarsBoard({ canAssign }: { canAssign: boolean }) {
                 <div className="flex items-center justify-between pt-1">
                   <span className="text-sm font-medium">{c.weeklyRate != null ? `$${c.weeklyRate.toFixed(0)}/week` : "Rate not set"}</span>
                   <div className="flex items-center gap-2">
-                    <Badge variant="outline">{formatStatusLabel(c.assigned ? "assigned" : c.status)}</Badge>
+                    {!c.assigned && futureAssignPill({ status: c.status, available_from: c.availableFrom })
+                      ? <VehicleStatusBadge status={c.status} variant="pending" label={futureAssignPill({ status: c.status, available_from: c.availableFrom })!} data-availability="upcoming" />
+                      : <Badge variant="outline">{formatStatusLabel(c.assigned ? "assigned" : c.status)}</Badge>}
                     {canAssign && !c.assigned && <Button size="sm" onClick={() => openAssign(c)}>Assign</Button>}
                   </div>
                 </div>

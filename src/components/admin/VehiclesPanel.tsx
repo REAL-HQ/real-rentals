@@ -51,7 +51,9 @@ import { vehiclesListModel, vehiclesListTitle } from "@/lib/vehicles-list-title"
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
 import { vehiclesCsv, vehiclesCsvFileName } from "@/lib/vehicles-export";
 import { EmptyState } from "./ui";
-import { adminUpcomingPill } from "@/lib/listing-availability";
+import { adminUpcomingPill, easternTodayIso } from "@/lib/listing-availability";
+import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { fmtDateWeekday } from "@/lib/date-format";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { MaintenanceDue } from "./MaintenanceDue";
 import { MAINTENANCE_DUE_ENABLED } from "@/lib/maintenance-due";
@@ -194,21 +196,84 @@ function VehicleListCell({
 }
 
 function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
+  const [editing, setEditing] = useState(false);
   const display = vehicleListDisplayStatus(v);
   const retired = display === "retired";
   const archived = !retired && display === "archived";
+  const upcoming = retired || archived ? null : adminUpcomingPill(v);
   const pill = retired
     ? <VehicleStatusBadge status="retired" label="Retired" />
     : archived
     ? <VehicleStatusBadge variant="neutral" status="archived" label="Unlisted" />
-    : (() => {
-      const upcoming = adminUpcomingPill(v);
-      return upcoming
-        ? <VehicleStatusBadge status={v.status} variant={upcoming.variant} label={upcoming.label} data-availability="upcoming" />
-        : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
-    })();
+    : upcoming
+    ? <VehicleStatusBadge status={v.status} variant={upcoming.variant} label={upcoming.label} data-availability="upcoming" />
+    : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
   if (!menu) return pill;
-  return menu.status ? <StatusPillMenu v={v} menu={menu} status={menu.status} name="Availability">{pill}</StatusPillMenu> : pill;
+  // Available From: Manager and Owner (canManageListing), never on a car that is
+  // rented, unlisted, retired, sold or archived.
+  const dates = menu.availableFrom && !v.on_rent && !retired && !archived && !["sold", "archived", "retired", "rented"].includes(String(v.status ?? "").toLowerCase())
+    ? menu.availableFrom
+    : null;
+  const statusMenu = (children: ReactNode) => menu.status
+    ? <StatusPillMenu v={v} menu={menu} status={menu.status} name="Availability" onAvailableFrom={dates ? () => setEditing(true) : undefined}>{children}</StatusPillMenu>
+    : children;
+  if (!dates) return <>{statusMenu(pill)}</>;
+  return (
+    <Popover open={editing} onOpenChange={setEditing}>
+      <PopoverAnchor asChild>
+        <span className="inline-flex items-center gap-0.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
+          {upcoming ? (
+            <>
+              <PopoverTrigger asChild>
+                <button type="button" aria-label="Change Available From" data-testid="available-from-pill" className="inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-ring">
+                  {pill}
+                </button>
+              </PopoverTrigger>
+              {statusMenu(null)}
+            </>
+          ) : statusMenu(pill)}
+        </span>
+      </PopoverAnchor>
+      <AvailableFromEditor v={v} save={dates} onDone={() => setEditing(false)} />
+    </Popover>
+  );
+}
+
+/** Pill date editor: Available From date, Save, and Clear. Same save as the editor. */
+function AvailableFromEditor({ v, save, onDone }: { v: VehicleListRow; save: AvailableFromChange; onDone: () => void }) {
+  const current = typeof v.available_from === "string" ? v.available_from.slice(0, 10) : "";
+  const [day, setDay] = useState(current);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => { setDay(current); setError(null); }, [current]);
+  const run = async (next: string | null) => {
+    setError(null);
+    const r = await save.onSave(v, next);
+    if (r.ok) onDone();
+    else setError(r.error);
+  };
+  return (
+    <PopoverContent align="start" className="w-64 bg-white p-3 text-foreground" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} data-testid="available-from-editor">
+      <label htmlFor={`af-${v.id}`} className="mb-1 block text-xs font-medium text-muted-foreground">Available From</label>
+      <input
+        id={`af-${v.id}`}
+        type="date"
+        value={day}
+        min={easternTodayIso()}
+        onChange={(e) => setDay(e.target.value)}
+        aria-invalid={error ? true : undefined}
+        className={`h-9 w-full rounded-md border bg-white px-2 text-sm ${error ? "border-[#DC2626]" : "border-border"}`}
+      />
+      {error ? <p role="alert" className="mt-1.5 text-[11px] font-medium text-[#DC2626]">{error}</p> : null}
+      <div className="mt-3 flex items-center justify-between gap-2">
+        <button type="button" disabled={save.busy || !current} onClick={() => void run(null)} className="h-8 rounded-md border border-[#D6D6DB] bg-white px-3 text-[12px] font-medium text-[#111114] hover:bg-[#FAFAFB] disabled:opacity-50">
+          Clear
+        </button>
+        <button type="button" disabled={save.busy || !day || day === current} onClick={() => void run(day)} className="h-8 rounded-md bg-[#D03020] px-3 text-[12px] font-semibold text-white hover:bg-[#B52818] disabled:opacity-50">
+          {save.busy ? "Saving…" : "Save"}
+        </button>
+      </div>
+    </PopoverContent>
+  );
 }
 
 /**
@@ -218,7 +283,8 @@ function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
  * dialog; Unlisted and Retired cars keep Relist / Return To Fleet.
  */
 type StatusChange = { onPick: (next: string) => void; busy?: boolean };
-function StatusPillMenu({ v, menu, status, name, children }: { v: VehicleListRow; menu: ListingMenu; status: StatusChange; name: string; children: ReactNode }) {
+type AvailableFromChange = { onSave: (v: VehicleListRow, next: string | null) => Promise<{ ok: true } | { ok: false; error: string }>; busy?: boolean };
+function StatusPillMenu({ v, menu, status, name, children, onAvailableFrom }: { v: VehicleListRow; menu: ListingMenu; status: StatusChange; name: string; children: ReactNode; onAvailableFrom?: () => void }) {
   const current = vehicleStatusMenuCurrent(v);
   const restore = vehicleStatusMenuRestore(v);
   return (
@@ -252,6 +318,13 @@ function StatusPillMenu({ v, menu, status, name, children }: { v: VehicleListRow
               <DropdownMenuItem onSelect={() => menu.onRelist()} className="whitespace-nowrap pl-8 text-[13px]">{restore}</DropdownMenuItem>
             </>
           ) : null}
+          {onAvailableFrom ? (
+            <>
+              <DropdownMenuSeparator />
+              {/* Opens after the menu closes so focus lands in the date editor. */}
+              <DropdownMenuItem onSelect={() => setTimeout(onAvailableFrom, 0)} className="whitespace-nowrap pl-8 text-[13px]" data-testid="available-from-menu-item">Available From</DropdownMenuItem>
+            </>
+          ) : null}
         </DropdownMenuContent>
       </DropdownMenu>
     </span>
@@ -259,7 +332,7 @@ function StatusPillMenu({ v, menu, status, name, children }: { v: VehicleListRow
 }
 
 /** Unlist / Relist / Return To Fleet from a pill. Reuses the existing Unlist dialog and restoreVehicle. */
-type ListingMenu = { onUnlist: () => void; onRelist: () => void; busy?: boolean; status?: StatusChange };
+type ListingMenu = { onUnlist: () => void; onRelist: () => void; busy?: boolean; status?: StatusChange; availableFrom?: AvailableFromChange };
 function ListingPillMenu({ v, menu, name, children }: { v: VehicleListRow; menu: ListingMenu; name: string; children: ReactNode }) {
   const display = vehicleListDisplayStatus(v);
   const retired = display === "retired";
@@ -523,10 +596,29 @@ function FleetVehicles({
       setStatusSavingId(null);
     }
   }
+  // Available From from the pill or the status menu: the editor's save path
+  // (identity section, available_from only), so the same rules and the same
+  // audit entry apply. Manager and Owner only, like the editor.
+  async function saveAvailableFrom(v: VehicleListRow, next: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
+    if (!canManageListing) return { ok: false, error: "A Manager or Admin can change Available From." };
+    setStatusSavingId(v.id);
+    try {
+      const result = await saveStatus({ data: { id: v.id, section: "identity", values: { available_from: next }, intended: ["available_from"] } });
+      if (!result.ok) return { ok: false, error: result.error ?? "Could not change Available From." };
+      toast.success(next ? `Available From Set To ${fmtDateWeekday(next)}` : "Available From Cleared");
+      load();
+      return { ok: true };
+    } catch (e: unknown) {
+      return { ok: false, error: e instanceof Error ? e.message : "A Manager or Admin can change Available From." };
+    } finally {
+      setStatusSavingId(null);
+    }
+  }
   const listingMenu = (v: VehicleListRow): ListingMenu | undefined =>
     canManageListing
       ? { onUnlist: () => setLifecycle({ v, mode: "archive" }), onRelist: () => void relist(v), busy: relistingId === v.id,
-          status: { onPick: (next) => void changeStatus(v, next), busy: statusSavingId === v.id } }
+          status: { onPick: (next) => void changeStatus(v, next), busy: statusSavingId === v.id },
+          availableFrom: { onSave: saveAvailableFrom, busy: statusSavingId === v.id } }
       : undefined;
   async function relist(v: VehicleListRow) {
     if (!canManageListing || relistingId) return;

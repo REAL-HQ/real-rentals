@@ -190,8 +190,13 @@ async function loadContext(admin: Admin, rentalId: string): Promise<Context | Re
 
 /** Replacement candidates: Available, not archived, on no open booking or open swap. Rental Ready is checked at preview/send. */
 async function candidateVehicles(admin: Admin, excludeId: string): Promise<any[]> {
-  const vs = await admin.from("vehicles").select(VEHICLE_COLS).eq("status", "available").is("archived_at", null).limit(500);
-  const rows = ((vs.data ?? []) as any[]).filter((v) => v.id !== excludeId);
+  // Future-dated cars (Available: Tue, Jan 5) are offered too, even from
+  // Maintenance or Unavailable; Complete Swap waits for that day. Before the
+  // available_from migration the column read fails and only Available cars list.
+  const { FUTURE_HOLD_FROM_STATUSES, isFutureAssignable } = await import("@/lib/future-assign");
+  let vs = await admin.from("vehicles").select(`${VEHICLE_COLS},available_from`).in("status", ["available", ...FUTURE_HOLD_FROM_STATUSES]).is("archived_at", null).limit(500);
+  if (vs.error) vs = await admin.from("vehicles").select(VEHICLE_COLS).eq("status", "available").is("archived_at", null).limit(500);
+  const rows = ((vs.data ?? []) as any[]).filter((v) => v.id !== excludeId && (v.status === "available" || isFutureAssignable(v)));
   if (!rows.length) return [];
   const ids = rows.map((v) => v.id);
   const busy = new Set<string>();
@@ -208,7 +213,14 @@ async function checkReplacement(admin: Admin, ctx: Context, toVehicleId: string,
   const v = await admin.from("vehicles").select(VEHICLE_COLS).eq("id", toVehicleId).maybeSingle();
   if (v.error) return fail(503, "Could not read the replacement car.");
   if (!v.data || v.data.archived_at) return fail(404, "Replacement car not found.");
-  if (v.data.status !== "available") return fail(409, "The replacement car must be Available.");
+  if (v.data.status !== "available") {
+    // A future-dated car may be promised now; Complete Swap waits for its Available From day.
+    const { isFutureAssignable } = await import("@/lib/future-assign");
+    const { loadAssignVehicle } = await import("@/lib/future-assign.server");
+    const dated = await loadAssignVehicle(admin, toVehicleId).catch(() => null);
+    if (!dated || !isFutureAssignable(dated)) return fail(409, "The replacement car must be Available.");
+    v.data.available_from = dated.available_from ?? null;
+  }
   const busy = await admin.from("rentals").select("id,status").eq("vehicle_id", toVehicleId).in("status", ["reserved", "on_hold", "pending_reservation", "active"]).limit(1);
   if (busy.error) return fail(503, "Could not check the replacement car's bookings.");
   if ((busy.data ?? []).length) return fail(409, "The replacement car is on another booking.");
@@ -465,6 +477,18 @@ export async function completeSwap(admin: Admin, input: { swapId: string; handov
   }
   for (const [k, v] of [["Return fuel", h.returnFuel], ["Pickup fuel", h.pickupFuel]] as const) {
     if (!(SWAP_FUEL_LEVELS as readonly string[]).includes(String(v))) return fail(400, `${k} must be one of ${SWAP_FUEL_LEVELS.join(", ")}.`);
+  }
+  {
+    // Dated availability: the replacement is handed over on or after its Available From day.
+    const pre = await admin.from(VEHICLE_SWAPS_TABLE).select("to_vehicle_id").eq("id", input.swapId).maybeSingle();
+    const to = pre?.data?.to_vehicle_id as string | undefined;
+    if (to) {
+      const { loadAssignVehicle } = await import("@/lib/future-assign.server");
+      const { isFutureDated } = await import("@/lib/future-assign");
+      const { fmtDateWeekday } = await import("@/lib/date-format");
+      const car = await loadAssignVehicle(admin, to).catch(() => null);
+      if (car && isFutureDated(car)) return fail(409, `The replacement car can be handed over from ${fmtDateWeekday(String(car.available_from))}.`);
+    }
   }
   let fromVehicleId: string | null = null;
   let swapRentalId: string | null = null;

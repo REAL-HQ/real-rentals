@@ -4,6 +4,7 @@ import { toast } from "sonner";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { VehicleCombobox } from "@/components/admin/VehicleCombobox";
 import { listVehiclesForReservation, switchReservationVehicle } from "@/lib/reservations.functions";
+import { futureAssignCheck } from "@/lib/future-assign";
 
 const input = "w-full rounded-lg border border-border bg-white px-3 py-2 text-sm";
 const primary =
@@ -21,6 +22,7 @@ type Option = {
   vin?: string | null;
   status: string | null;
   weekly_rate?: number | null;
+  available_from?: string | null;
 };
 
 /**
@@ -37,6 +39,7 @@ export function SwitchReservationVehicleDialog({
   currentVehicleLabel,
   currentRate,
   onSwitched,
+  pickupDate,
 }: {
   open: boolean;
   onOpenChange: (v: boolean) => void;
@@ -46,6 +49,8 @@ export function SwitchReservationVehicleDialog({
   /** Manager+ only; null when unknown. */
   currentRate?: number | null;
   onSwitched: () => void;
+  /** The reservation's pickup (start) date, YYYY-MM-DD. A future-dated car must be available by then. */
+  pickupDate?: string | null;
 }) {
   const loadVehicles = useServerFn(listVehiclesForReservation);
   const run = useServerFn(switchReservationVehicle);
@@ -69,10 +74,16 @@ export function SwitchReservationVehicleDialog({
 
   const picked = vehicles.find((v) => v.id === vehicleId) ?? null;
   const listedRate = typeof picked?.weekly_rate === "number" ? picked.weekly_rate : null;
+  const dateCheck = picked && pickupDate ? futureAssignCheck(picked, pickupDate) : null;
+  const dateError = dateCheck && !dateCheck.ok && dateCheck.code !== "status" ? dateCheck.error.replace("Start Date", "Pickup Date") : null;
 
   const submit = async () => {
     if (!vehicleId) {
       toast.error("Pick A Vehicle");
+      return;
+    }
+    if (dateError) {
+      toast.error(dateError);
       return;
     }
     const n = rate.trim() === "" ? null : Number(rate);
@@ -118,8 +129,9 @@ export function SwitchReservationVehicleDialog({
         </p>
         <div className="grid gap-3">
           <div>
-            <label className="mb-1 block text-xs font-medium text-muted-foreground">New Vehicle (Available Only)</label>
+            <label className="mb-1 block text-xs font-medium text-muted-foreground">New Vehicle</label>
             <VehicleCombobox vehicles={vehicles} value={vehicleId} onChange={setVehicleId} allowNone={false} aria-label="New Vehicle" />
+            {dateError ? <p role="alert" data-testid="switch-date-error" className="mt-1 text-xs font-medium text-[#DC2626]">{dateError}</p> : null}
           </div>
           {currentRate != null ? (
             <div>
@@ -158,7 +170,7 @@ export function SwitchReservationVehicleDialog({
           <button type="button" className={secondary} onClick={() => onOpenChange(false)}>
             Cancel
           </button>
-          <button type="button" className={primary} disabled={busy || !vehicleId} onClick={() => void submit()}>
+          <button type="button" className={primary} disabled={busy || !vehicleId || !!dateError} onClick={() => void submit()}>
             {busy ? "Switching…" : "Switch Vehicle"}
           </button>
         </DialogFooter>

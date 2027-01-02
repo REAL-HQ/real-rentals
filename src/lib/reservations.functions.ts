@@ -392,8 +392,14 @@ export async function createReservationCore(
   if (vehErr) throw new Error(vehErr.message);
   if (!vehicle) throw new Error("Vehicle Not Found.");
   if (vehicle.archived_at) throw new Error("That Vehicle Is Archived.");
+  // Dated availability (src/lib/future-assign.ts): a car with a future
+  // Available From date can be reserved for a pickup on or after that day,
+  // even while it is in Maintenance or Unavailable. An earlier pickup is refused.
+  const { futureAssignRefusal, heldVehicleIds } = await import("@/lib/future-assign.server");
+  const dated = await futureAssignRefusal(admin, { vehicleId: data.vehicleId, start: pickup, skipHeldCheck: true });
+  if (dated.error) throw new Error(dated.error);
   const vStatus = String(vehicle.status ?? "").toLowerCase();
-  if (["sold", "retired", "archived", "rented", "unavailable"].includes(vStatus) || isForSaleVehicleStatus(vStatus)) {
+  if (["sold", "retired", "archived", "rented", ...(dated.future ? [] : ["unavailable"])].includes(vStatus) || isForSaleVehicleStatus(vStatus)) {
     throw new Error("That Vehicle Is Not Free To Reserve.");
   }
   // First To Pay (docs/first-to-pay.md): an unpaid Reservation Fee no longer
@@ -449,6 +455,7 @@ export async function createReservationCore(
   if (busyActive?.length) throw new Error("That Vehicle Already Has An Active Rental.");
   const { data: busyReserved } = await admin.from("rentals").select("id").eq("vehicle_id", data.vehicleId).in("status", [RESERVATION_STATUS, "pending_reservation", "on_hold"]).limit(1);
   if (busyReserved?.length) throw new Error("That Vehicle Is Already Reserved.");
+  if ((await heldVehicleIds(admin, [data.vehicleId])).has(data.vehicleId)) throw new Error("That Vehicle Is Promised To An Open Swap.");
   const { data: driverReserved } = await admin.from("rentals").select("id").eq("driver_id", app.user_id).in("status", [RESERVATION_STATUS, "pending_reservation", "on_hold"]).limit(1);
   if (driverReserved?.length) throw new Error("This Person Already Has A Reserved Car. Cancel It First.");
 
@@ -804,28 +811,31 @@ export const getOpenReservationForApplication = createServerFn({ method: "POST" 
 
 export const listVehiclesForReservation = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }): Promise<Array<{ id: string; unit_number: string | null; year: number | null; make: string | null; model: string | null; license_plate: string | null; vin: string | null; status: string | null; weekly_rate: number | null }>> => {
+  .handler(async ({ context }): Promise<Array<{ id: string; unit_number: string | null; year: number | null; make: string | null; model: string | null; license_plate: string | null; vin: string | null; status: string | null; weekly_rate: number | null; available_from: string | null }>> => {
     await requireStaff(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const { data, error } = await supabaseAdmin
-      .from("vehicles")
-      .select("id,unit_number,year,make,model,license_plate,vin,status,weekly_rate,archived_at")
+    const { FUTURE_HOLD_FROM_STATUSES, isFutureAssignable } = await import("@/lib/future-assign");
+    const NOW_STATUSES = ["available", "ready", "onboarding"];
+    // Future-dated cars (Available: Tue, Jan 5) are offered too, even from
+    // Maintenance or Unavailable. Before the available_from migration the
+    // column read fails and only today's statuses are listed.
+    const cols = "id,unit_number,year,make,model,license_plate,vin,status,weekly_rate,archived_at";
+    const query = (withDate: boolean) => (supabaseAdmin.from("vehicles") as any)
+      .select(withDate ? `${cols},available_from` : cols)
       .is("archived_at", null)
-      .in("status", ["available", "ready", "onboarding"])
+      .in("status", withDate ? [...NOW_STATUSES, ...FUTURE_HOLD_FROM_STATUSES] : NOW_STATUSES)
       .order("unit_number", { ascending: true })
       .limit(500);
-    if (error) throw new Error(error.message);
-    // Exclude cars that already have an active or reserved rental.
-    const ids = (data ?? []).map((v) => v.id);
+    let res = await query(true);
+    if (res.error) res = await query(false);
+    if (res.error) throw new Error(res.error.message);
+    const data = ((res.data ?? []) as any[]).filter((v) => NOW_STATUSES.includes(String(v.status ?? "").toLowerCase()) || isFutureAssignable(v));
+    // Exclude cars another rental, reservation or open swap already holds.
+    const ids = data.map((v) => v.id as string);
     if (!ids.length) return [];
-    const busy = await supabaseAdmin
-      .from("rentals")
-      .select("vehicle_id")
-      .in("vehicle_id", ids)
-      .in("status", ["active", "reserved", "on_hold", "pending_reservation"]);
-    if (busy.error) throw new Error(busy.error.message);
-    const taken = new Set((busy.data ?? []).map((r) => r.vehicle_id));
-    return (data ?? [])
+    const { heldVehicleIds } = await import("@/lib/future-assign.server");
+    const taken = await heldVehicleIds(supabaseAdmin, ids);
+    return data
       .filter((v) => !taken.has(v.id) && !isForSaleVehicleStatus(v.status))
       .map((v) => ({
         id: v.id,
@@ -837,6 +847,7 @@ export const listVehiclesForReservation = createServerFn({ method: "GET" })
         vin: v.vin ?? null,
         status: v.status ?? null,
         weekly_rate: typeof v.weekly_rate === "number" ? v.weekly_rate : null,
+        available_from: typeof v.available_from === "string" ? v.available_from : null,
       }));
   });
 

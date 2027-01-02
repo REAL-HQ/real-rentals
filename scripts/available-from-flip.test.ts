@@ -18,9 +18,19 @@ describe("decideAvailableFromFlip", () => {
     expect(d).toMatchObject({ action: "skip", reason: "not_due" });
   });
   test("never touches other statuses", () => {
-    for (const status of ["sold", "retired", "archived", "rented", "reserved", "available", "pending_reservation", "for_sale"]) {
+    for (const status of ["sold", "retired", "archived", "rented", "available", "for_sale"]) {
       expect(decideAvailableFromFlip({ ...base, status }, { today: "2027-01-05", onRent: false, missing: [] })).toMatchObject({ action: "skip", reason: "status" });
     }
+  });
+  test("a car already Reserved or Pending Reservation only has its date cleared", () => {
+    for (const status of ["reserved", "pending_reservation"]) {
+      expect(decideAvailableFromFlip({ ...base, status }, { today: "2027-01-05", onRent: false, missing: [] })).toMatchObject({ action: "clear", from: status });
+    }
+  });
+  test("a car assigned ahead flips to the held status, never Available", () => {
+    expect(decideAvailableFromFlip(base, { today: "2027-01-05", onRent: false, missing: [], held: "reserved" })).toMatchObject({ action: "flip", to: "reserved" });
+    expect(decideAvailableFromFlip(base, { today: "2027-01-05", onRent: false, missing: [], held: "pending_reservation" })).toMatchObject({ action: "flip", to: "pending_reservation" });
+    expect(decideAvailableFromFlip(base, { today: "2027-01-05", onRent: false, missing: [] })).toMatchObject({ action: "flip", to: "available" });
   });
   test("skips a car on an active rental, an archived row, or a car not rental ready", () => {
     expect(decideAvailableFromFlip(base, { today: "2027-01-05", onRent: true, missing: [] })).toMatchObject({ reason: "on_rent" });
@@ -101,5 +111,35 @@ describe("flipDueAvailableFrom", () => {
     expect(db.vehicles[0].status).toBe("maintenance");
     // Skips are logged once per day, not every 5 minutes.
     expect(db.audit_log.filter((l) => l.action === "vehicle.available_from_skipped").length).toBe(2);
+  });
+});
+
+describe("flipDueAvailableFrom with cars assigned ahead", () => {
+  test("held cars flip to Reserved / Pending Reservation; Reserved cars only lose the date", async () => {
+    const db = {
+      vehicles: [
+        { id: "h1", status: "maintenance", available_from: "2027-01-05", archived_at: null, ...READY },
+        { id: "h2", status: "unavailable", available_from: "2027-01-05", archived_at: null, ...READY },
+        { id: "h3", status: "reserved", available_from: "2027-01-05", archived_at: null, ...READY },
+        { id: "h4", status: "maintenance", available_from: "2027-01-05", archived_at: null, ...READY },
+      ],
+      rentals: [
+        { vehicle_id: "h1", status: "reserved" },
+        { vehicle_id: "h2", status: "pending_reservation" },
+        { vehicle_id: "h3", status: "reserved" },
+        { vehicle_id: "h4", status: "completed" },
+      ],
+      audit_log: [] as any[],
+    };
+    const r = await flipDueAvailableFrom(fakeAdmin(db), jan5);
+    expect(db.vehicles.find((v) => v.id === "h1")).toMatchObject({ status: "reserved", available_from: null });
+    expect(db.vehicles.find((v) => v.id === "h2")).toMatchObject({ status: "pending_reservation", available_from: null });
+    expect(db.vehicles.find((v) => v.id === "h3")).toMatchObject({ status: "reserved", available_from: null });
+    // A finished rental is not a hold: that car becomes Available as before.
+    expect(db.vehicles.find((v) => v.id === "h4")).toMatchObject({ status: "available", available_from: null });
+    expect(r.flipped.sort()).toEqual(["h1", "h2", "h4"]);
+    expect(r.cleared).toEqual(["h3"]);
+    expect(db.audit_log.some((l) => l.action === "vehicle.available_from_cleared" && l.entity_id === "h3")).toBe(true);
+    expect(db.audit_log.find((l) => l.entity_id === "h1" && l.action === "vehicle.available_from_flipped")?.metadata).toMatchObject({ to_status: "reserved" });
   });
 });

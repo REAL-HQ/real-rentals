@@ -178,6 +178,7 @@ describe("admin Vehicles list upcoming pill", () => {
     const panel = readFileSync("src/components/admin/VehiclesPanel.tsx", "utf8");
     expect(panel.match(/<Availability v=\{v\} menu=\{listingMenu\(v\)\} \/>/g)?.length).toBe(2);
     expect(panel).toContain("adminUpcomingPill(v)");
-    expect(panel).toContain('<StatusPillMenu v={v} menu={menu} status={menu.status} name="Availability">{pill}</StatusPillMenu>');
+    expect(panel).toContain('<StatusPillMenu v={v} menu={menu} status={menu.status} name="Availability" onAvailableFrom={dates ? () => setEditing(true) : undefined}>{children}</StatusPillMenu>');
+    expect(panel).toContain("statusMenu(pill)");
   });
 });
