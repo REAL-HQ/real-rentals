@@ -10,6 +10,7 @@ import type { Tables } from "@/integrations/supabase/types";
 import { galleryFallbackUrl } from "@/lib/gallery-photo";
 import { resolvePhotoUrl } from "@/lib/photoUrl";
 import type { PublicVehicleCardModel } from "@/lib/marketing-fleet";
+import { isUpcomingListing, listingBadgeLabel } from "@/lib/listing-availability";
 
 export type PublicVehicle = Tables<"vehicles_public">;
 
@@ -45,7 +46,9 @@ export function inventoryCardModel(vehicle: PublicVehicle): PublicVehicleCardMod
     rangeLabel: vehicle.miles_per_tank ? `${vehicle.miles_per_tank} miles` : null,
     eligibility: uber.length > 0 ? uber.join(", ") : null,
     // Only a real unit can be in stock, and only when the back office says so.
-    availabilityNote: vehicle.status === "available" ? "Available" : null,
+    // A future available_from makes it "Available: Tue, Jan 5" instead.
+    availabilityNote: listingBadgeLabel(vehicle),
+    availabilityUpcoming: isUpcomingListing(vehicle),
     href: { kind: "vehicle", id: vehicle.id },
     ctaHref: `/apply?vehicle=${vehicle.id}`,
   };

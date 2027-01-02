@@ -656,6 +656,23 @@ export function shiftRevenueAnchor(span: RevenueSpan, anchor: string, direction:
   return new Date(Date.UTC(year, month, Math.min(d!, last))).toISOString().slice(0, 10);
 }
 
+/**
+ * Anchor day after picking a month in the Payments calendar month/year popover.
+ * Month mode shows that month, week mode shows the week that contains its 1st
+ * (the first week of that month), and day mode shows the 1st.
+ */
+export function revenueMonthJumpAnchor(year: number, month: number): string {
+  const y = Math.trunc(year);
+  const m = Math.min(12, Math.max(1, Math.trunc(month)));
+  return `${String(y).padStart(4, "0")}-${String(m).padStart(2, "0")}-01`;
+}
+
+/** Year and month (1 to 12) of a YYYY-MM-DD day. */
+export function revenueMonthOf(day: string): { year: number; month: number } {
+  const [y, m] = day.split("-").map(Number);
+  return { year: y ?? 0, month: m ?? 1 };
+}
+
 const MONTHS_LONG = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"] as const;
 const WEEKDAYS_LONG = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 

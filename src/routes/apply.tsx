@@ -8,7 +8,7 @@ import { z } from "zod";
 import { FadeUp } from "@/components/site/FadeUp";
 import { ApplyProgressSlot, ProgressBar } from "@/components/site/ApplicationWizard";
 import { APPLY_PROGRESS_ENABLED } from "@/lib/apply-progress";
-import { APPLY_VEHICLE_PREFILL_ENABLED } from "@/lib/apply-vehicle-prefill";
+import { APPLY_VEHICLE_PREFILL_ENABLED, rememberBookingVehicle } from "@/lib/apply-vehicle-prefill";
 import { savePartialApplication } from "@/lib/applications.functions";
 import { readWaitlistClaim } from "@/lib/waitlist.functions";
 import {
@@ -126,6 +126,9 @@ const VEHICLE_TYPE_TO_SIZE: Record<string, "Sedan" | "SUV" | "XL"> = {
 
 function ApplyPage() {
   const { t, city: preCity, pickup: prePickup, vehicle_type: preType, vehicle: preVehicle } = Route.useSearch();
+  useEffect(() => {
+    if (preVehicle) rememberBookingVehicle(preVehicle);
+  }, [preVehicle]);
   // allowStashed: false — /apply starts a new application. A token stashed by
   // the previous person on a shared or kiosk device must not open their form.
   const token = useResumeToken(t, { allowStashed: false });

@@ -25,7 +25,7 @@ import { resolveStripePaymentMatch } from '@/lib/renter-payments-match.server';
 import { safeReceiptUrl } from '@/lib/payment-received';
 import { failedInvoiceWeekCovered, linkOrFlagSubscription, renderWebhookReminder, sendFailedPaymentText, webhookReminderSlot, type SmsSender } from '@/lib/failed-payment-notice.server';
 import { COVERED_CHARGE_BELL_TITLE } from '@/lib/rent-period-covered';
-import { invoiceText, isTollInvoice } from '@/lib/toll-invoice';
+import { invoiceText, isTollInvoice, isTollPassthroughInvoice } from '@/lib/toll-invoice';
 
 /**
  * Test seams; the route never sets any of them, so production always uses the
@@ -1184,6 +1184,14 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   // A separate late-fee-only invoice pays late fees, never rent: one paid late_fee row, never a rent row.
   // Before matching, so a closed rental's invoice is still applied to its own row.
   if (status === 'paid' && await settleLateFeeAddonInvoice(invoice, receipts, null)) return;
+  // A failed or unpaid late-fee add-on invoice is not rent. Its late fee is already
+  // on the rent row it belongs to (payments.late_fees), so never insert a rent row
+  // for it and never change that rent row (Damon Sykes, Jan 1 2027: add-on
+  // WTQPN3BV-0017 failed and was stored as a second $50 rent row).
+  if (status !== 'paid') {
+    const { isLateFeeAddonInvoice } = await import('@/lib/webhook-rental-sync');
+    if (isLateFeeAddonInvoice(invoice)) return;
+  }
   // 1. Stripe auto-link (PR 360): tie this customer / subscription to its
   // rental by metadata (rentalId / applicationId), then by customer id. Only
   // fills empty columns; a different subscription is never overwritten.
@@ -1228,7 +1236,9 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   // Week 1 pickup balance. Stored paid with no renter notices; activation stays manual.
   const pickup = status === 'paid' && pickupBalanceInvoice(invoice, match);
   // A toll invoice is the toll's money: recorded without the weekly rent receipt, reminders or failure notices.
-  const tollInvoice = status === 'paid' && !!match.rentalId && isTollInvoice(invoice);
+  // Paid or failed alike: a declined toll invoice (James Smith Jr, $66.47 toll, Jan 1 2027) was recorded as a
+  // failed Rent row and sent the rent Payment Failed text and overdue email, with the $50/day late fee warning.
+  const tollInvoice = !!match.rentalId && (isTollInvoice(invoice) || isTollPassthroughInvoice(invoice));
   const notify = !pickup && !tollInvoice && shouldNotifyRenter(match);
   const rental = match.rentalId
     ? { id: match.rentalId, application_id: match.driverId, vehicle_id: match.vehicleId }
@@ -1267,7 +1277,7 @@ async function upsertPaymentFromInvoice(invoice: any, status: 'paid' | 'failed',
   // A one-off invoice for a toll (not a subscription week) pays the toll, never rent: it settles the open toll
   // row of the same amount and marks that toll charge paid. With no single open row to settle, the money is
   // still recorded as a Toll row below, not as Rent (Schrita's $32.62 toll, Dec 16 2026).
-  if (tollInvoice && rental) {
+  if (status === 'paid' && tollInvoice && rental) {
     const { settleTollInvoice } = await import('@/lib/toll-invoice.server');
     const settled = await settleTollInvoice(admin, rental.id, {
       invoiceId: String(invoice.id),

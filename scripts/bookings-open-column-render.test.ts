@@ -186,10 +186,10 @@ describe("real Bookings tables line each header up with its cell", () => {
 
   it("Completed: Revenue follows Rent. Cancelled keeps Credit and leaves Revenue out. No Open column", () => {
     const done = columns(markup(views.completed));
-    assert.deepEqual(done.headers, ["Driver", "Vehicle", "Dates", "Status", "Rent", "Revenue"]);
+    assert.deepEqual(done.headers, ["#", "Driver", "Vehicle", "Dates", "Status", "Rent", "Revenue"]);
     assert.equal(done.cells.length, done.headers.length);
-    assert.match(done.cells[4], /^\$\d+\/wk/);
-    assert.equal(done.cells[5], "$1,235");
+    assert.match(done.cells[5], /^\$\d+\/wk/);
+    assert.equal(done.cells[6], "$1,235");
     const gone = markup(views.cancelled);
     const { headers, cells } = columns(gone);
     assert.equal(headers.includes("Open"), false);
