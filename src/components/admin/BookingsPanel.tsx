@@ -90,7 +90,7 @@ function DriverCell({ b }: { b: BookingRow }) {
         <DriverProfileName name={b.driverName} renterId={b.applicationId} />
       </span>
       {b.driverEmail && (
-        <span className="block truncate text-xs text-muted-foreground">{b.driverEmail}</span>
+        <span className="block truncate text-xs text-muted-foreground">{b.driverEmail.includes("@") ? <>{b.driverEmail.slice(0, b.driverEmail.indexOf("@") + 1)}<wbr />{b.driverEmail.slice(b.driverEmail.indexOf("@") + 1)}</> : b.driverEmail}</span>
       )}
     </span>
   );
@@ -400,8 +400,8 @@ export function BookingsPanel({
   // Revenue sits after Rent and is left out of the Cancelled view, which already
   // carries a Credit column.
   const widths = showCreditColumn
-    ? { driver: "w-[20%]", vehicle: "w-[22%]", dates: "w-[14%]", status: "w-[12%]", credit: "w-[18%]", rent: "w-[12%]", revenue: "" }
-    : { driver: "w-[21%]", vehicle: "w-[21%]", dates: "w-[19%]", status: "w-[14%]", credit: "", rent: "w-[13%]", revenue: "w-[12%]" };
+    ? { driver: "w-[22%]", vehicle: "w-[28%]", dates: "w-[13%]", status: "w-[11%]", credit: "w-[12%]", rent: "w-[11%]", revenue: "" }
+    : { driver: "w-[19%]", vehicle: "w-[30%]", dates: "w-[15%]", status: "w-[12%]", credit: "", rent: "w-[12%]", revenue: "w-[10%]" };
   const total = result?.total ?? 0;
   const money = !!result?.canSeeMoney;
   const showRevenueColumn = money && !showCreditColumn;
@@ -479,9 +479,10 @@ export function BookingsPanel({
 
       {rows.length > 0 && (
         <AdminTableScroll className="hidden md:block rounded-xl border border-border bg-white">
-          <table className="w-full table-fixed text-sm">
+          <table className="w-full table-fixed text-sm" data-bookings-table>
             <thead className="bg-[#FAFAFB] text-left text-xs text-muted-foreground">
               <tr>
+                <th scope="col" className="w-7 min-w-7 px-0.5 py-2 text-center font-medium" aria-label="Row Number">#</th>
                 <SortableColumnHeader label="Driver" className={`${widths.driver} px-2 py-2 font-medium`} {...sorted.header("driver")} />
                 <SortableColumnHeader label="Vehicle" className={`${widths.vehicle} px-2 py-2 font-medium`} {...sorted.header("vehicle")} />
                 <SortableColumnHeader label="Dates" className={`${widths.dates} px-2 py-2 font-medium`} {...sorted.header("dates")} />
@@ -493,13 +494,14 @@ export function BookingsPanel({
               </tr>
             </thead>
             <tbody>
-              {sorted.rows.map((b) => (
+              {sorted.rows.map((b, index) => (
                 <tr
                   key={b.id}
                   data-booking={b.id}
                   className={`border-t border-border ${ROW_OPEN_CLASS}`}
                   {...rowOpenProps(() => setViewing(b.id), rowHref({ ...listSearch(), id: b.id }))}
                 >
+                  <td className="w-7 min-w-7 px-0.5 py-2 text-center tabular-nums text-muted-foreground" data-testid="booking-row-number">{index + 1}</td>
                   <td className="px-2 py-2 align-top">
                     <DriverCell b={b} />
                   </td>

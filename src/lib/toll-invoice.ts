@@ -64,3 +64,16 @@ export function pickOpenTollForInvoice(
   const byPlate = plates.length ? candidates.filter((r) => plates.some((pl) => `${s(r.reason)} ${s(r.notes)}`.toUpperCase().includes(pl))) : [];
   return byPlate.length === 1 ? byPlate[0]! : null;
 }
+
+/**
+ * True for a toll invoice the app created itself (metadata reason toll_passthrough, e.g. the
+ * $66.47 FDOT toll invoice for James Smith Jr, Jan 1 2027), whatever its description says.
+ * Subscription invoices never match.
+ */
+export function isTollPassthroughInvoice(invoice: any): boolean {
+  if (!invoice) return false;
+  if (s(invoice.billing_reason).startsWith("subscription")) return false;
+  if (invoice.subscription ?? invoice.parent?.subscription_details?.subscription ?? null) return false;
+  const reasons = [invoice.metadata?.reason, invoice.parent?.subscription_details?.metadata?.reason].map((r) => s(r).toLowerCase());
+  return reasons.includes("toll_passthrough");
+}

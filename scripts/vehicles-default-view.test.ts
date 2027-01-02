@@ -20,7 +20,7 @@ describe("Unlisted and Retired status pills", () => {
 
   test("keep the dropdown caret and stay interactive", () => {
     expect(panel).not.toContain("menu && !retired");
-    expect(panel).toContain('return menu ? <ListingPillMenu v={v} menu={menu} name="Availability">');
+    expect(panel).toContain('<StatusPillMenu v={v} menu={menu} status={menu.status} name="Availability">{pill}</StatusPillMenu>');
     expect(panel).toContain('return menu ? <ListingPillMenu v={v} menu={menu} name="Readiness">');
     expect(panel).toContain('<ChevronDown className="h-3 w-3 text-muted-foreground"');
     expect(panel).toContain('aria-label={`Change ${name}`}');

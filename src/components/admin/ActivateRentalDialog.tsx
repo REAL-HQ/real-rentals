@@ -351,6 +351,7 @@ export function ActivateRentalDialog({
               <MicroLabel>Start Date</MicroLabel>
               <input
                 type="date"
+                min={readiness?.availableFrom ?? undefined}
                 value={startDate}
                 onChange={(e) => setStartDate(e.target.value)}
                 className={`${inputCls} mt-1.5`}

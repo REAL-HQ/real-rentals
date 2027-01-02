@@ -43,14 +43,14 @@ export async function applyRentalStartDate(
   const startDate = parseStartDate(input.startDate);
   if (!startDate) return { ok: false, status: 400, error: "start_date must be YYYY-MM-DD." };
 
-  const appRes = await admin.from("applications").select("id,status,deleted_at,contract_start_date,contract_end_date").eq("id", input.applicationId).maybeSingle();
+  const appRes = await admin.from("applications").select("id,status,deleted_at,contract_start_date,contract_end_date,vehicle_id").eq("id", input.applicationId).maybeSingle();
   if (appRes.error) return { ok: false, status: 503, error: "Could not read the applicant." };
   const app = appRes.data;
   if (!app || app.deleted_at) return { ok: false, status: 404, error: "Applicant not found." };
 
   let rental: any = null;
   if (input.rentalId) {
-    const r = await admin.from("rentals").select("id,application_id,status,start_date,end_date,reservation_note").eq("id", input.rentalId).maybeSingle();
+    const r = await admin.from("rentals").select("id,application_id,status,start_date,end_date,reservation_note,vehicle_id").eq("id", input.rentalId).maybeSingle();
     if (r.error) return { ok: false, status: 503, error: "Could not read the rental." };
     if (!r.data) return { ok: false, status: 404, error: "Rental not found." };
     if (r.data.application_id && r.data.application_id !== input.applicationId) {
@@ -58,7 +58,7 @@ export async function applyRentalStartDate(
     }
     rental = r.data;
   } else {
-    const list = await admin.from("rentals").select("id,application_id,status,start_date,end_date,reservation_note").eq("application_id", input.applicationId).in("status", ["active", ...OPEN]).limit(10);
+    const list = await admin.from("rentals").select("id,application_id,status,start_date,end_date,reservation_note,vehicle_id").eq("application_id", input.applicationId).in("status", ["active", ...OPEN]).limit(10);
     if (list.error) return { ok: false, status: 503, error: "Could not read rentals." };
     const rows = (list.data ?? []) as any[];
     rental = rows.find((x) => x.status === "active") ?? rows.find((x) => OPEN.includes(x.status)) ?? null;
@@ -81,6 +81,14 @@ export async function applyRentalStartDate(
     if (pickup) {
       return { ...startDateMismatchBody(startDate, existingRental), status: 409 };
     }
+  }
+
+  // A start before the car's available_from is refused.
+  {
+    const carId = (rental?.vehicle_id as string | null | undefined) ?? (app.vehicle_id as string | null | undefined) ?? null;
+    const { availableFromStartRefusal } = await import("@/lib/available-from.server");
+    const refusal = await availableFromStartRefusal(admin, carId, startDate);
+    if (refusal) return { ok: false, status: 409, error: `Start Date is before ${refusal}.` };
   }
 
   if (rentalEndPastCap(startDate, app.contract_end_date)) {
