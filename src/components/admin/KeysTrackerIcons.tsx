@@ -2,6 +2,7 @@ import type { MouseEvent, ReactNode } from "react";
 import { KeyRound, MapPin } from "lucide-react";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip";
 import { keysTrackerCheck, type KeysTrackerFacts } from "@/lib/vehicle-keys-tracker";
+import { trackerHealth } from "@/lib/tracker-health";
 
 /** Icon colors (Dolmar t1551u): green when good, red when missing, gray when unknown. */
 export const KEYS_TRACKER_ICON_COLOR = { good: "#16A34A", missing: "#DC2626", unknown: "#9CA3AF" } as const;
@@ -66,15 +67,19 @@ export function ReadinessIcon({
  * tracker or key"). Replaces the Keys & Tracker column and pills from #916.
  * Display only.
  */
-export function KeysTrackerIcons({ v, extra, className }: { v: KeysTrackerFacts; extra?: ReactNode; className?: string }) {
+export function KeysTrackerIcons({ v, extra, className, now }: { v: KeysTrackerFacts & { gps_last_ping_at?: string | null }; extra?: ReactNode; className?: string; now?: Date }) {
   const c = keysTrackerCheck(v);
+  // Tracker Health (#925): a tracker quiet for 24 hours showed a red Offline pill.
+  // With icons, the tracker pin turns red and reads "Tracker Offline".
+  const offline = c.tracker && trackerHealth(v, now ?? new Date()).state === "offline";
+  const trackerText = offline ? "Tracker Offline" : c.trackerLabel;
   const keysState = c.keys === null ? "unknown" : c.keysOk ? "good" : "missing";
   return (
     <span data-testid="keys-tracker" data-ready={c.ready ? "yes" : "no"} className={`inline-flex shrink-0 items-center gap-1 whitespace-nowrap ${className ?? ""}`}>
       <ReadinessIcon label={c.keysLabel} color={KEYS_TRACKER_ICON_COLOR[keysState]} testId="keys-icon" state={keysState}>
         <KeyRound className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
       </ReadinessIcon>
-      <ReadinessIcon label={c.trackerLabel} color={c.tracker ? KEYS_TRACKER_ICON_COLOR.good : KEYS_TRACKER_ICON_COLOR.missing} testId="tracker-icon" state={c.tracker ? "good" : "missing"}>
+      <ReadinessIcon label={trackerText} color={c.tracker && !offline ? KEYS_TRACKER_ICON_COLOR.good : KEYS_TRACKER_ICON_COLOR.missing} testId="tracker-icon" state={offline ? "offline" : c.tracker ? "good" : "missing"}>
         <MapPin className="h-3.5 w-3.5" strokeWidth={2.25} aria-hidden />
       </ReadinessIcon>
       {extra}
