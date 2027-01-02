@@ -36,6 +36,7 @@ export type VehicleListRow = {
   gps_serial?: string | null;
   gps_imei?: string | null;
   gps_status?: string | null;
+  gps_installed_on?: string | null;
   /** vehicles.key_count: keys on record, null when not entered. */
   key_count?: number | null;
   /** When the tracker last reported (provider sync). */
@@ -368,5 +369,23 @@ export function summarizeVehicleFleetStats(
     needsSetup,
     other,
     utilizationPct: working > 0 ? Math.round((rented / working) * 100) : null,
+  };
+}
+
+/**
+ * Keys and tracker fields the Vehicles list sends to the browser for each row.
+ * The list query selects them; this is the one place that copies them onto the
+ * row, so the key and tracker icons see the same facts as the database.
+ */
+export function vehicleListKeysTrackerFields(r: Record<string, unknown>): Pick<VehicleListRow, "key_count" | "gps_provider" | "gps_device_id" | "gps_serial" | "gps_imei" | "gps_status" | "gps_installed_on"> {
+  const s = (x: unknown) => (x == null ? null : String(x));
+  return {
+    key_count: r.key_count == null || r.key_count === "" ? null : Number(r.key_count),
+    gps_provider: s(r.gps_provider),
+    gps_device_id: s(r.gps_device_id),
+    gps_serial: s(r.gps_serial),
+    gps_imei: s(r.gps_imei),
+    gps_status: s(r.gps_status),
+    gps_installed_on: s(r.gps_installed_on),
   };
 }

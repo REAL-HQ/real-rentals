@@ -12,6 +12,7 @@ import {
   vehicleSortOrders,
   ON_RENT_STATUS_FILTER,
   KEYS_TRACKER_FILTER,
+  vehicleListKeysTrackerFields,
   summarizeVehicleFleetStats,
   type ReadinessBand,
   type ReadinessCounts,
@@ -306,8 +307,10 @@ export const listVehicles = createServerFn({ method: "POST" })
         fuel_type: r.fuel_type ?? null,
         color: r.color,
         license_plate: r.license_plate,
-        key_count: r.key_count ?? null,
         gps_last_ping_at: r.gps_last_ping_at ?? null,
+        // Keys and tracker icons read these on the client. Selecting them is not
+        // enough: dropping them here made every car show "No Tracker" (Jan 2 2027).
+        ...vehicleListKeysTrackerFields(r),
         vin: r.vin,
         status: r.status,
         archived_at: r.archived_at ?? null,
