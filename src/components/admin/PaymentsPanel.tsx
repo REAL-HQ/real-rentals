@@ -26,6 +26,7 @@ import { sortRows, type ColumnSort } from "@/lib/admin-table-sort";
 import { cyclePaymentColumnSort, DEFAULT_PAYMENT_SORT, paymentSortFromSearch, paymentSortSearchValue, paidOnDate, paidOnSortValue, sortPaymentsByDue, type PaymentSortKey } from "@/lib/payments-list-sort";
 import { DUE_TAB_FILTER, PAYMENT_QUICK_TABS, isDueTabRow, isHiddenFromAll, isPaidTabRow, isTabFilter, quickTabForFilter, statusFilterForTab, type PaymentQuickTab } from "@/lib/payments-quick-tabs";
 import { ManualPaymentsWorkspace } from "./ManualPaymentsWorkspace";
+import { QuickPaymentDialog } from "./QuickPaymentDialog";
 import { StatusPill, EmptyState, paymentStatusTone, paymentStatusPillStyle } from "./ui";
 import {
   DropdownMenu,
@@ -47,6 +48,8 @@ import { dealDueKeys, isDealScheduledRow, rentalMethodLabels, unbilledRows } fro
 import { buildLedgerSnapshot, coveredRentIds, ledgerPaymentFromRow, ledgerRentalFromRow, unbilledOwed } from "@/lib/rental-ledger";
 import type { DailyRentPlan } from "@/lib/rent-standing";
 import { withoutSupersededCharges } from "@/lib/superseded-charges";
+import { rowStillOpen } from "@/lib/payments-summary";
+import type { QuickChargeRow } from "@/lib/quick-payment";
 import { FAILED_RECENT_FILTER, buildPaymentsSummary, countsAsOwed, displayRowBalance, isOverdueRow, isRecentFailure, isUnpaidReservationFee, isZeroMoneyRow, rowOwed } from "@/lib/payments-summary";
 import { coveredRentDisplay, standingFromPayment } from "@/lib/payments-covered-label";
 import { CollectionsPanel } from "./CollectionsPanel";
@@ -232,6 +235,8 @@ export function PaymentsPanel({
   const [showAdd, setShowAdd] = useState(!!autoOpenAdd);
   const [addDueDate, setAddDueDate] = useState<string | null>(null);
   const [showPayLink, setShowPayLink] = useState(false);
+  // Record Payment (Quick Payment): money received outside Stripe, recorded after staff confirm.
+  const [quickPay, setQuickPay] = useState<{ driverId: string | null; paymentId: string | null } | null>(null);
   // Manual Payments open + its sub-tab live in the URL (open | pending | history); practice data never does.
   const [manualView, setManualView] = useAdminSearchState<"" | "open" | "pending" | "history">("manual", "", ["", "open", "pending", "history"]);
   const showManual = manualView !== "";
@@ -494,6 +499,11 @@ export function PaymentsPanel({
   const coveredIds = useMemo(
     () => coveredRentIds(livePayments.map((p) => ledgerPaymentFromRow(p as unknown as Record<string, unknown>)), dailyPlans),
     [livePayments, dailyPlans],
+  );
+  // Record Payment lists what the Due tab lists: open, not covered by a later payment, not superseded.
+  const quickCharges = useMemo(
+    () => ledgerPayments.filter((p) => rowStillOpen(p as any, coveredIds)) as unknown as QuickChargeRow[],
+    [ledgerPayments, coveredIds],
   );
 
   // Filter first, then sort a copy. Outstanding is computed from the filtered
@@ -774,6 +784,15 @@ export function PaymentsPanel({
                 Payment Link
               </button>
             ) : null}
+            {tierAllows(tier, "manager") ? (
+              <button
+                onClick={() => setQuickPay({ driverId: null, paymentId: null })}
+                className="rounded-md border border-border bg-white px-3 py-1.5 text-sm font-medium whitespace-nowrap max-lg:flex-1"
+                data-testid="record-payment-button"
+              >
+                Record Payment
+              </button>
+            ) : null}
             <button
               onClick={() => { setAddDueDate(null); setShowAdd(true); }}
               className="rounded-md bg-[#D03020] text-white px-3 py-1.5 text-sm font-medium hover:opacity-90 transition-opacity duration-150 max-lg:flex-1"
@@ -996,6 +1015,7 @@ export function PaymentsPanel({
         onClose={() => setDetailId(null)}
         actions={detailPayment ? (
           <>
+            {canTake(tier, "mark_paid", String(detailPayment.status)) ? <button type="button" className="rounded-md border border-[#EDEDF0] bg-white px-3 py-1.5 text-[12px] font-medium whitespace-nowrap" data-testid="detail-record-payment" onClick={() => { setQuickPay({ driverId: detailPayment.driver_id ?? null, paymentId: detailPayment.id }); setDetailId(null); }}>Record Payment</button> : null}
             {canTake(tier, "mark_paid", String(detailPayment.status)) ? <button type="button" className="rounded-md border border-[#EDEDF0] bg-white px-3 py-1.5 text-[12px] font-medium" onClick={() => changeStatus(detailPayment, driverMap[detailPayment.driver_id ?? ""]?.full_name || "Renter", "mark_paid")}>Mark Paid</button> : null}
             {canTake(tier, "waive", String(detailPayment.status)) ? <button type="button" className="rounded-md border border-[#EDEDF0] bg-white px-3 py-1.5 text-[12px] font-medium" onClick={() => changeStatus(detailPayment, driverMap[detailPayment.driver_id ?? ""]?.full_name || "Renter", "waive")}>Waive</button> : null}
             {canTake(tier, "void", String(detailPayment.status)) ? <button type="button" className="rounded-md border border-[#EDEDF0] bg-white px-3 py-1.5 text-[12px] font-medium text-[#D03020]" onClick={() => changeStatus(detailPayment, driverMap[detailPayment.driver_id ?? ""]?.full_name || "Renter", "void")}>Void</button> : null}
@@ -1034,6 +1054,22 @@ export function PaymentsPanel({
               })
               .catch((e) => toast.error(e instanceof Error ? e.message : "Could Not Offer Credit"))
               .finally(() => setOffering(false));
+          }}
+        />
+      ) : null}
+      {quickPay ? (
+        <QuickPaymentDialog
+          drivers={drivers}
+          charges={quickCharges}
+          today={etToday()}
+          initialDriverId={quickPay.driverId}
+          initialPaymentId={quickPay.paymentId}
+          onClose={() => setQuickPay(null)}
+          onRecorded={async (id) => {
+            const { data } = await supabase.from("payments").select("*").eq("id", id).maybeSingle();
+            if (data) setPayments((rows) => rows.map((r) => (r.id === id ? (data as Payment) : r)));
+            invalidate();
+            setQuickPay(null);
           }}
         />
       ) : null}

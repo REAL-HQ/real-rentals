@@ -2,6 +2,7 @@
 // Shared by Admin changePaymentStatus and the Fleet mark-paid endpoint.
 import { requiredTier, targetStatus } from "@/lib/payment-status-rules";
 import { etToday } from "@/lib/money-rules";
+import { paidOnProblem } from "@/lib/quick-payment";
 
 type Admin = any;
 
@@ -12,6 +13,12 @@ export type MarkPaidInput = {
   amount?: number | null;
   reference?: string | null;
   expectedStatus?: string | null;
+  /** Eastern date the money was received (YYYY-MM-DD). Defaults to today. Quick Payment may back-date up to 90 days. */
+  paidOn?: string | null;
+  /** The open balance the screen showed. When given and the row changed since, nothing is saved (no double record). */
+  expectedBalance?: number | null;
+  /** Where the record came from, kept in the audit row ("quick_payment", "fleet", ...). */
+  source?: string | null;
 };
 
 export type MarkPaidActor = { userId: string | null; email: string | null; role: string };
@@ -46,14 +53,20 @@ export async function markPaymentPaid(
   const to = targetStatus("mark_paid", status);
   if (!to) return { ok: false, error: "This charge can't be marked paid." };
 
+  const paidOnError = paidOnProblem(input.paidOn ?? null, etToday());
+  if (paidOnError) return { ok: false, error: paidOnError };
+
   const owed = row.balance_due == null || row.balance_due === "" ? Number(row.amount ?? 0) : Number(row.balance_due);
+  if (input.expectedBalance != null && Math.abs(Number(input.expectedBalance) - owed) > 0.009) {
+    return { ok: false, error: "This charge changed since the list loaded, so nothing was changed. Reload Payments and check it." };
+  }
   const amount = input.amount == null || input.amount === ("" as any) ? owed : Number(input.amount);
   if (!(amount > 0) || !Number.isFinite(amount)) return { ok: false, error: "Amount must be greater than zero." };
   if (amount - owed > 0.009) return { ok: false, error: "Amount cannot be more than the open balance." };
 
-  const today = etToday();
+  const today = input.paidOn || etToday();
   const ref = String(input.reference ?? "").trim();
-  const noteBits = [`Marked paid (${method}): ${reason}`, ref ? `Reference: ${ref}` : null, amount + 0.009 < owed ? `Partial: $${r2(amount).toFixed(2)} of $${r2(owed).toFixed(2)}` : null];
+  const noteBits = [`Marked paid (${method}): ${reason}`, ref ? `Reference: ${ref}` : null, amount + 0.009 < owed ? `Partial: ${r2(amount).toFixed(2)} of ${r2(owed).toFixed(2)}` : null, input.paidOn && input.paidOn !== etToday() ? `Received: ${input.paidOn}` : null];
   const fullyPaid = amount + 0.009 >= owed;
   const patch: Record<string, unknown> = fullyPaid
     ? { status: to, paid_date: today, balance_due: 0, payment_method: method, notes: [row.notes, ...noteBits.filter(Boolean)].filter(Boolean).join("\n") }
@@ -81,6 +94,9 @@ export async function markPaymentPaid(
       driver_id: row.driver_id,
       rental_id: row.rental_id,
       partial: !fullyPaid,
+      paid_on: fullyPaid ? today : null,
+      received_on: today,
+      source: input.source ?? null,
     },
     entity_type: "payment",
     entity_id: row.id,
