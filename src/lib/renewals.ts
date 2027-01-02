@@ -390,7 +390,56 @@ export function parseEstimateInput(text: string): number | null {
 
 // ---------------------------------------------------------------- badges
 
-export type RenewalBadge = { status: "expired" | "due"; label: string; title: string };
+export type RenewalBadgeItem = { kind: RenewalKind; label: string; status: "expired" | "due"; dueOn: string | null; dueMiles: number | null; milesLeft: number | null };
+export type RenewalBadge = {
+  status: "expired" | "due";
+  label: string;
+  title: string;
+  /** Option A: the soonest item named, plus "+N" when more are due, e.g. "Reg Expiring +1". */
+  namedLabel: string;
+  /** Option B tooltip: one line per item, e.g. "Registration · Jun 30". */
+  lines: string[];
+  items: RenewalBadgeItem[];
+};
+
+/**
+ * Which renewal indicator the Vehicles list and Cards show (Dolmar t1553u asked
+ * to see both). "icon": a third colored icon beside the key and tracker icons.
+ * "named": a pill that names the item. Default is the icon.
+ */
+export const RENEWAL_VEHICLE_INDICATOR: "icon" | "named" = "icon";
+
+/** Short item name for the named pill. */
+export function renewalShortName(item: Pick<RenewalItem, "kind" | "label">): string {
+  switch (item.kind) {
+    case "registration": return "Reg";
+    case "fleet_insurance": return "Insurance";
+    case "renter_insurance": return "Renters Insurance";
+    case "renter_license": return "License";
+    case "inspection": return "Inspection";
+    default: return /oil/i.test(item.label) ? "Oil" : item.label.trim() || "Service";
+  }
+}
+
+/** "Reg Expiring", "Reg Expired", "Oil Due", "Inspection Due". */
+export function renewalNamedLabel(item: Pick<RenewalItem, "kind" | "label" | "status">): string {
+  const name = renewalShortName(item);
+  const service = item.kind === "service" || item.kind === "inspection";
+  if (service) return name + " Due";
+  return name + (item.status === "expired" ? " Expired" : " Expiring");
+}
+
+function shortDueDate(iso: string): string {
+  return new Date(iso + "T12:00:00Z").toLocaleDateString("en-US", { timeZone: "UTC", month: "short", day: "numeric" });
+}
+
+/** "Registration · Jun 30", or "Oil Change · 872 mi Left" for a mileage item. */
+export function renewalIconLine(item: RenewalBadgeItem): string {
+  if (item.dueOn) return item.label + " · " + shortDueDate(item.dueOn);
+  if (item.milesLeft != null) return item.label + " · " + (item.milesLeft < 0 ? formatMiles(-item.milesLeft) + " Over" : formatMiles(item.milesLeft) + " Left");
+  if (item.dueMiles != null) return item.label + " · " + formatMiles(item.dueMiles);
+  return item.label;
+}
 
 /** Vehicle rows and cards: a badge when something on that car expires within 30 days (or already has). */
 export function renewalBadges(items: readonly RenewalItem[]): Record<string, RenewalBadge> {
@@ -404,10 +453,23 @@ export function renewalBadges(items: readonly RenewalItem[]): Record<string, Ren
   }
   for (const [id, list] of byVehicle) {
     const expired = list.some((i) => i.status === "expired");
+    const sorted = [...list].sort(compareRenewals);
+    const badgeItems: RenewalBadgeItem[] = sorted.map((i) => ({
+      kind: i.kind,
+      label: i.label,
+      status: i.status === "expired" ? "expired" : "due",
+      dueOn: i.dueOn,
+      dueMiles: i.dueMiles,
+      milesLeft: i.milesLeft,
+    }));
+    const named = renewalNamedLabel(sorted[0]);
     out[id] = {
       status: expired ? "expired" : "due",
       label: expired ? "Expired" : "Expiring",
       title: list.map((i) => i.label + " " + dueText(i)).join(", "),
+      namedLabel: sorted.length > 1 ? named + " +" + (sorted.length - 1) : named,
+      lines: badgeItems.map(renewalIconLine),
+      items: badgeItems,
     };
   }
   return out;
