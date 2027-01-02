@@ -48,7 +48,7 @@ import { ProfileTasksNotes } from "./ProfileTasksNotes";
 import { VehiclePrepCard } from "./VehiclePrepCard";
 import { SameCarAgreements } from "./SameCarAgreements";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
-import { KeysTrackerPills } from "./KeysTrackerPills";
+import { KeysTrackerIcons } from "./KeysTrackerIcons";
 import { sinceLabel, trackerHealth, trackerMonthlyCost } from "@/lib/tracker-health";
 import { Row, TwoCol, Text, Area, NumberField, DateInput, Choice } from "./VehicleProfileFields";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
@@ -240,7 +240,7 @@ export function VehicleProfile({
                       {p?.unitLabel ?? "Vehicle"}
                     </h2>
                     {v.status && <VehicleStatusBadge status={String(v.status)} />}
-                    {p ? <KeysTrackerPills v={v} /> : null}
+                    {p ? <KeysTrackerIcons v={v} /> : null}
                     {!p?.isActive && (
                       <span className="text-[11px] text-[#9A9AA3]">Out of fleet</span>
                     )}

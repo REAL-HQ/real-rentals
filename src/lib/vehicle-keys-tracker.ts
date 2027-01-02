@@ -5,7 +5,6 @@
 // changes vehicles.status, never feeds public.vehicle_rental_ready_missing and
 // never blocks a status change or a rental. Making it blocking is a separate
 // decision for the owner.
-import { trackerInstalled } from "@/lib/fixed-costs";
 
 export const REQUIRED_KEYS = 2;
 
@@ -26,12 +25,14 @@ export function vehicleKeyCount(v: KeysTrackerFacts): number | null {
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : null;
 }
 
-/** The Fixed Costs tracker rule, except a tracker marked Removed or Not Installed is off the car. */
+/**
+ * Has tracker (Dolmar, Jan 2 2027): gps_device_id or gps_provider is set, and
+ * gps_status is not Removed or Not Installed. A null gps_installed_on never matters.
+ */
 export function hasTracker(v: KeysTrackerFacts): boolean {
   const status = String(v.gps_status ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
-  // A tracker marked removed or not installed is off the car, whatever device id is left behind.
   if (status === "removed" || status === "not_installed") return false;
-  return trackerInstalled(v);
+  return [v.gps_device_id, v.gps_provider].some((x) => String(x ?? "").trim() !== "");
 }
 
 export function keysOk(v: KeysTrackerFacts): boolean {

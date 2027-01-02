@@ -8,9 +8,8 @@ import { useServerFn } from "@tanstack/react-start";
 import { listVehicles } from "@/lib/vehicles-list.functions";
 import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
 import { vehicleCardLines } from "@/lib/vehicle-card-stats";
-import { KeysTrackerPills } from "./KeysTrackerPills";
+import { KeysTrackerIcons } from "./KeysTrackerIcons";
 import { SpareTrackersPill } from "./SpareTrackersPill";
-import { keysTrackerCheck } from "@/lib/vehicle-keys-tracker";
 import {
   availabilityLabel,
   vehicleListDisplayStatus,
@@ -62,7 +61,7 @@ import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { MaintenanceDue } from "./MaintenanceDue";
 import { MAINTENANCE_DUE_ENABLED } from "@/lib/maintenance-due";
 import { MaintenanceLogBadge, MaintenanceLogBadgeSource } from "./MaintenanceLog";
-import { RenewalVehicleBadge, useRenewalBadges } from "./RenewalBadge";
+import { RenewalVehicleBadge, RenewalVehicleIcon, renewalIndicatorStyle, useRenewalBadges } from "./RenewalBadge";
 import type { LogAttention } from "@/lib/maintenance-log";
 import {
   Select,
@@ -134,11 +133,14 @@ function VehicleListCell({
   vehicle,
   titleExtra,
   after,
+  renewal,
   omitYear = false,
 }: {
   vehicle: VehicleListRow;
   titleExtra?: React.ReactNode;
   after?: React.ReactNode;
+  /** Renewal icon (option B), shown right after the key and tracker icons. */
+  renewal?: React.ReactNode;
   /** Desktop Vehicles list: the Year column shows the year, so the title leaves it out. */
   omitYear?: boolean;
 }) {
@@ -185,7 +187,12 @@ function VehicleListCell({
         thumbBusy={opening}
         titleExtra={titleExtra}
         after={after}
-        trailing={vehicle.vin ? <CopyVinButton vin={vehicle.vin} /> : null}
+        trailing={
+          <>
+            {vehicle.vin ? <CopyVinButton vin={vehicle.vin} /> : null}
+            <KeysTrackerIcons v={vehicle} extra={renewal} />
+          </>
+        }
       />
       {viewer && (
         <VehiclePhotoViewer
@@ -490,6 +497,9 @@ function FleetVehicles({
   const requestedView = listState.view ?? storedView ?? "list";
   const dueAllowed = MAINTENANCE_DUE_ENABLED && canSeeMaintenanceDue;
   const renewalBadges = useRenewalBadges(canSeeMaintenanceDue);
+  const renewalIconMode = renewalIndicatorStyle() === "icon";
+  const renewalIcon = (id: string) => (renewalIconMode && renewalBadges[id] ? <RenewalVehicleIcon badge={renewalBadges[id]} /> : null);
+  const renewalPill = (id: string) => (!renewalIconMode && renewalBadges[id] ? <RenewalVehicleBadge badge={renewalBadges[id]} /> : null);
   const view = requestedView === "due" && !dueAllowed ? "list" : requestedView;
 
   const listSearch = useCallback(
@@ -562,8 +572,6 @@ function FleetVehicles({
     readiness: { kind: "status", get: (v) => READINESS_LABEL[v.readiness] },
     availability: { kind: "status", get: (v) => availabilityLabel(v) },
     rate: { kind: "number", get: (v) => v.weekly_rate, firstDir: "desc" },
-    // Missing both first, then one missing, then ready.
-    keys: { kind: "number", get: (v) => { const c = keysTrackerCheck(v); return (c.tracker ? 1 : 0) + (c.keysOk ? 1 : 0); } },
   });
   const total = result?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / VEHICLE_LIST_PAGE_SIZE));
@@ -725,6 +733,7 @@ function FleetVehicles({
                   <div className="min-w-0 flex-1">
                     <VehicleListCell
                       vehicle={v}
+                      renewal={renewalIcon(v.id)}
                       after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
                     />
                   </div>
@@ -740,7 +749,7 @@ function FleetVehicles({
                 <dd className="truncate">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</dd>
                 {view !== "list" ? <>
                   <dt className="text-muted-foreground">Plate</dt>
-                  <dd className="truncate font-mono">{v.license_plate || <span className="text-muted-foreground">—</span>}</dd>
+                  <dd className="flex min-w-0 items-center gap-1.5"><span className="truncate font-mono">{v.license_plate || <span className="text-muted-foreground">—</span>}</span><KeysTrackerIcons v={v} extra={renewalIcon(v.id)} /></dd>
                   <dt className="text-muted-foreground">VIN</dt>
                   <dd className="min-w-0"><CopyVin vin={v.vin} /></dd>
                 </> : null}
@@ -756,8 +765,7 @@ function FleetVehicles({
                   ))}
                 </dl>
               ) : null}
-              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={availabilityMenu(v)} />{renewalBadges[v.id] ? <RenewalVehicleBadge badge={renewalBadges[v.id]} /> : null}</div>
-              <KeysTrackerPills v={v} className="mt-1.5" />
+              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={availabilityMenu(v)} />{renewalPill(v.id)}</div>
               {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
               <div className="mt-3 flex items-center justify-end gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
                 <VehicleListingActions
@@ -1020,7 +1028,6 @@ function FleetVehicles({
                 <SortableColumnHeader label="Type" className="px-3 py-2 font-medium" {...sortedVehicles.header("type")} />
                 <SortableColumnHeader label="Readiness" className="px-3 py-2 font-medium" {...sortedVehicles.header("readiness")} />
                 <SortableColumnHeader label="Availability" className="px-3 py-2 font-medium" {...sortedVehicles.header("availability")} />
-                <SortableColumnHeader label="Keys & Tracker" className="px-3 py-2 font-medium" {...sortedVehicles.header("keys")} />
                 <SortableColumnHeader label="Weekly Rate" className="px-3 py-2 font-medium" {...sortedVehicles.header("rate")} />
                 <th className="w-28 px-2 py-2 font-medium text-right" aria-label="Actions"><span className="sr-only">Actions</span></th>
               </tr>
@@ -1035,11 +1042,12 @@ function FleetVehicles({
                         <VehicleListCell
                           vehicle={v}
                           omitYear
+                          renewal={renewalIcon(v.id)}
                           after={v.swap_notice ? <div className="mt-1"><SwapNotice v={v} /></div> : null}
                         />
                       </div>
                       {reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
-                      {renewalBadges[v.id] ? <RenewalVehicleBadge badge={renewalBadges[v.id]} /> : null}
+                      {renewalPill(v.id)}
                     </div>
                   </td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap tabular-nums" data-vehicle-year>{v.year ?? <span className="text-muted-foreground">—</span>}</td>
@@ -1047,7 +1055,6 @@ function FleetVehicles({
                   <td className="px-3 py-2 align-middle whitespace-nowrap">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap"><Availability v={v} menu={availabilityMenu(v)} /></td>
-                  <td className="px-3 py-2 align-middle whitespace-nowrap" data-keys-tracker-cell><KeysTrackerPills v={v} /></td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap"><Rate v={v} /></td>
                   <td className="px-2 py-2 align-middle whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>
                     <VehicleListingActions

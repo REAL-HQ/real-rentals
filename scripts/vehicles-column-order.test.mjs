@@ -11,7 +11,7 @@ assert.ok(head > -1 && headAvail > -1, "both headers exist");
 assert.ok(head < headAvail, "Readiness header comes before Availability");
 assert.match(src, /<td[^>]*><ReadinessPill v=\{v\} menu=\{listingMenu\(v\)\} \/><\/td>\s*<td[^>]*><Availability v=\{v\} menu=\{availabilityMenu\(v\)\} \/><\/td>/, "cells follow the header order");
 assert.match(src, /data-vehicle-status-row[^>]*><ReadinessPill v=\{v\} menu=\{listingMenu\(v\)\} \/><Availability v=\{v\} menu=\{availabilityMenu\(v\)\} \/>(?:(?!<\/div>).)*<\/div>/, "Cards row uses the same order");
-assert.deepEqual(labels, ["Vehicle", "Year", "Color", "Type", "Readiness", "Availability", "Keys & Tracker", "Weekly Rate"], "identity lives in the Vehicle cell; Year sits right before Color, then Type, Readiness, Availability, Keys & Tracker (Dolmar t1540u) and Weekly Rate follow");
+assert.deepEqual(labels, ["Vehicle", "Year", "Color", "Type", "Readiness", "Availability", "Weekly Rate"], "identity lives in the Vehicle cell; Year sits right before Color, then Type, Readiness, Availability and Weekly Rate follow; keys and tracker are icons in the Vehicle cell (Dolmar t1551u)");
 assert.doesNotMatch(src, /Photo<\/th>|label="Photo"/, "Photo is folded into the Vehicle cell");
 assert.doesNotMatch(src, /label="Plate"/, "Plate is folded into the Vehicle cell");
 assert.doesNotMatch(src, /label="VIN"/, "VIN last 6 is folded into the Vehicle cell");
@@ -42,3 +42,21 @@ assert.match(src, /<StatusPillMenu v=\{v\} menu=\{menu\} status=\{menu\.status\}
 assert.match(src, /statusMenu\(pill\)/, "every Availability pill goes through the status menu");
 assert.match(src, /return menu \? <ListingPillMenu v=\{v\} menu=\{menu\} name="Readiness">/, "Readiness wraps every pill, including Unlisted");
 assert.match(src, /<ChevronDown className="h-3 w-3 text-muted-foreground"/, "every status pill menu still draws the caret");
+
+// Keys and tracker: no column and no pills; two colored icons after the plate / VIN line (Dolmar t1551u).
+assert.doesNotMatch(src, /Keys & Tracker|KeysTrackerPills|data-keys-tracker-cell/, "no Keys & Tracker column or pills");
+assert.match(src, /trailing=\{\s*<>\s*\{vehicle\.vin \? <CopyVinButton/, "icons follow the plate / VIN line in the shared Vehicle cell");
+assert.match(src, /<KeysTrackerIcons v=\{vehicle\} extra=\{renewal\} \/>/, "Vehicle cell shows the key and tracker icons");
+assert.match(src, /<KeysTrackerIcons v=\{v\} extra=\{renewalIcon\(v\.id\)\} \/>/, "Cards show the same icons after the plate");
+const icons = readFileSync("src/components/admin/KeysTrackerIcons.tsx", "utf8");
+assert.match(icons, /<KeyRound /);
+assert.match(icons, /<MapPin /);
+assert.match(icons, /good: "#16A34A", missing: "#DC2626", unknown: "#9CA3AF"/);
+assert.match(icons, /c\.keys === null \? "unknown"/, "no key count is gray");
+const profile = readFileSync("src/components/admin/VehicleProfile.tsx", "utf8");
+assert.match(profile, /<KeysTrackerIcons v=\{v\} \/>/, "profile header shows the icons");
+assert.doesNotMatch(profile, /KeysTrackerPills/);
+assert.match(src, /data-band=\{KEYS_TRACKER_FILTER\}/, "Not Ready filter chip stays");
+const renewalBadge = readFileSync("src/components/admin/RenewalBadge.tsx", "utf8");
+assert.match(renewalBadge, /tab: "renewals"/, "renewal indicator opens Renewals");
+console.log("vehicles keys-tracker icons: ok");

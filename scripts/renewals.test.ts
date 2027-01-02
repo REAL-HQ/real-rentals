@@ -271,3 +271,29 @@ describe("wiring", () => {
     expect(visibleTabs("coordinator").some((t) => t.id === "renewals")).toBe(false);
   });
 });
+
+describe("vehicle renewal indicator options (Dolmar t1553u)", () => {
+  test("option A names the soonest item and counts the rest; option B lists each item and date", () => {
+    const r = buildRenewals(
+      base({
+        vehicles: [
+          car("v01", { registrationExpiresOn: "2027-01-20", insuranceExpiresOn: "2027-01-25" }),
+          car("v02", { registrationExpiresOn: "2026-12-20" }),
+          car("v03", { currentOdometer: 100_000, lastOilChangeMiles: 95_500, oilIntervalMiles: 5000 }),
+        ],
+      }),
+    );
+    const b = renewalBadges(r.items);
+    expect(b.v01.namedLabel).toBe("Reg Expiring +1");
+    expect(b.v01.lines).toEqual(["Registration · Jan 20", "Fleet Insurance · Jan 25"]);
+    expect(b.v02.namedLabel).toBe("Reg Expired");
+    expect(b.v02.lines).toEqual(["Registration · Dec 20"]);
+    expect(b.v03.namedLabel).toBe("Oil Due");
+    expect(b.v03.lines[0]).toMatch(/^Oil Change · /);
+    for (const x of Object.values(b)) for (const l of [x.namedLabel, ...x.lines]) expect(l).not.toMatch(/\u2014/);
+  });
+  test("the icon is the default indicator", async () => {
+    const { RENEWAL_VEHICLE_INDICATOR } = await import("../src/lib/renewals");
+    expect(RENEWAL_VEHICLE_INDICATOR).toBe("icon");
+  });
+});
