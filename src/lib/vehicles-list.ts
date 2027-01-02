@@ -38,6 +38,8 @@ export type VehicleListRow = {
   gps_status?: string | null;
   /** vehicles.key_count: keys on record, null when not entered. */
   key_count?: number | null;
+  /** When the tracker last reported (provider sync). */
+  gps_last_ping_at?: string | null;
   vin: string | null;
   status: string | null;
   archived_at?: string | null;
@@ -228,6 +230,8 @@ export type VehicleListResult = {
   readinessCounts: ReadinessCounts;
   /** Working-fleet cars in scope with no tracker or fewer than 2 keys. */
   keysTrackerNotReady?: number;
+  /** Spare GPS Trackers: billed trackers not in a working car. Null when Fixed Costs cannot tell. */
+  spareTrackers?: number | null;
   /** True when the fleet is larger than one readiness sweep can cover. */
   readinessPartial?: boolean;
 };

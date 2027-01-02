@@ -9,6 +9,7 @@ import { listVehicles } from "@/lib/vehicles-list.functions";
 import { getVehicleCardStats } from "@/lib/vehicle-card-stats.functions";
 import { vehicleCardLines } from "@/lib/vehicle-card-stats";
 import { KeysTrackerPills } from "./KeysTrackerPills";
+import { SpareTrackersPill } from "./SpareTrackersPill";
 import { keysTrackerCheck } from "@/lib/vehicle-keys-tracker";
 import {
   availabilityLabel,
@@ -954,6 +955,7 @@ function FleetVehicles({
                 Not Ready
                 <span className="font-medium text-foreground">{result.keysTrackerNotReady ?? 0}</span>
               </button>
+              {result.spareTrackers != null && <SpareTrackersPill count={result.spareTrackers} onSaved={load} />}
               {readyFilter !== "all" && (
                 <button
                   onClick={() => setList({ ready: "all" })}

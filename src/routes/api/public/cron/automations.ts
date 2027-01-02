@@ -167,5 +167,22 @@ async function handle(request: Request): Promise<Response> {
   } catch (err) {
     console.error("[available-from] sweep failed", err);
   }
-  return Response.json({ ok: true, ...result, availableFromFlips, carAvailableTexts, heldNotices, missingItems, missingItemsAutoClose, rateAmendments, creditRetry, licenseAutoRead, leadAlertSweep, reservationFeeHolds, reservationFeeCredits, waitlistNotices, carTakenNotices });
+  // Tracker Health (both default Off): One Step GPS Last Ping sync, then the
+  // team email for trackers quiet 24 hours. Read only on the One Step side.
+  let trackerHealth: unknown = null;
+  try {
+    const { loadAutomationControls } = await import("@/lib/automation-controls.server");
+    const { isAutomationOn } = await import("@/lib/automation-catalog");
+    const controls = await loadAutomationControls(supabaseAdmin, true);
+    if (controls.status !== "error") {
+      const on = (key: string) => isAutomationOn(controls.value, key);
+      const th = await import("@/lib/tracker-health.server");
+      const sync = on("tracker_health_sync") ? await th.runTrackerHealthSync(supabaseAdmin) : { status: "off" };
+      const alerts = on("tracker_offline_alerts") ? await th.runTrackerOfflineAlerts(supabaseAdmin) : { status: "off" };
+      trackerHealth = { sync, alerts };
+    }
+  } catch (err) {
+    console.error("[tracker-health] sweep failed", err);
+  }
+  return Response.json({ ok: true, ...result, trackerHealth, availableFromFlips, carAvailableTexts, heldNotices, missingItems, missingItemsAutoClose, rateAmendments, creditRetry, licenseAutoRead, leadAlertSweep, reservationFeeHolds, reservationFeeCredits, waitlistNotices, carTakenNotices });
 }

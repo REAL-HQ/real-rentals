@@ -19,14 +19,15 @@ import {
   type VehicleListResult,
 } from "@/lib/vehicles-list";
 import { activeRentalVehicleIds } from "@/lib/fleet-summary";
-import { isKeysTrackerNotReady, KEYS_TRACKER_COLUMNS, type KeysTrackerFacts } from "@/lib/vehicle-keys-tracker";
+import { hasTracker, isKeysTrackerNotReady, KEYS_TRACKER_COLUMNS, type KeysTrackerFacts } from "@/lib/vehicle-keys-tracker";
+import { spareGpsTrackers, parseSpareTrackersSetting, SPARE_TRACKERS_SETTING, type GpsFixedLine } from "@/lib/tracker-health";
 import { OPEN_SWAP_STATUSES, VEHICLE_SWAPS_TABLE, vehicleSwapNotices, type OpenSwapRow, type VehicleSwapNotice } from "@/lib/vehicle-swap";
 import { chooseVehicleThumbnailPaths, vehicleListThumbnailKey, type VehicleThumbnailMedia } from "@/lib/vehicle-thumbnail";
 
 // Vehicles List 1: one page of list columns, server-searched/filtered/sorted.
 // Only list columns are selected — never finance, title or acquisition data.
 const LIST_COLUMNS =
-  "id,unit_number,year,make,model,trim,fuel_type,color,license_plate,vin,status,archived_at,body_type,weekly_rate,partner_id,photos,created_at,gps_provider,gps_device_id,gps_serial,gps_imei,gps_status,gps_installed_on,key_count";
+  "id,unit_number,year,make,model,trim,fuel_type,color,license_plate,vin,status,archived_at,body_type,weekly_rate,partner_id,photos,created_at,gps_provider,gps_device_id,gps_serial,gps_imei,gps_status,gps_installed_on,gps_last_ping_at,key_count";
 
 /**
  * Just enough of every car in scope to grade it, for the fleet-wide chips and
@@ -183,6 +184,22 @@ export const listVehicles = createServerFn({ method: "POST" })
       .map((r) => String(r.id));
     const keysTrackerNotReady = keysTrackerIds.length;
 
+    // Spare GPS Trackers: billed trackers not in a working car (same rule as Fixed Costs).
+    // Fleet wide, whatever the search or filters, so the count never changes as you filter.
+    const spareTrackers = await (async () => {
+      // A staff-set count (Vehicles list, Spare GPS Trackers pill) wins over the Fixed Costs rule.
+      const setting = await supabaseAdmin.from("app_settings").select("value").eq("key", SPARE_TRACKERS_SETTING).maybeSingle();
+      const staffCount = setting.error ? null : parseSpareTrackersSetting(setting.data?.value);
+      if (staffCount != null) return staffCount;
+      const [{ data: lines, error }, { data: fleetCars, error: carsError }] = await Promise.all([
+        supabaseAdmin.from("fixed_cost_items").select("kind,scope,label,notes,amount,frequency,quantity,active").eq("kind", "gps"),
+        supabaseAdmin.from("vehicles").select(`status,archived_at,${KEYS_TRACKER_COLUMNS}`).limit(READINESS_SWEEP_MAX),
+      ]);
+      if (error || carsError) return null;
+      const installedInFleet = ((fleetCars ?? []) as Array<Record<string, unknown>>).filter((r) => !r.archived_at && !["archived", "retired", "sold", "totaled"].includes(String(r.status ?? "")) && hasTracker(r as KeysTrackerFacts)).length;
+      return spareGpsTrackers((lines ?? []) as unknown as GpsFixedLine[], installedInFleet);
+    })();
+
     // Selecting Unlisted or Retired from the normal view has to bring those
     // rows back. Hiding them and then filtering to their ids would return nothing.
     const pageVisibility = (ready === "unlisted" || ready === "retired") && data.status === "all" ? "include" : "hide";
@@ -202,6 +219,7 @@ export const listVehicles = createServerFn({ method: "POST" })
           readinessCounts,
           readinessPartial,
           keysTrackerNotReady,
+          spareTrackers,
         };
       }
       query = query.in("id", matching);
@@ -289,6 +307,7 @@ export const listVehicles = createServerFn({ method: "POST" })
         color: r.color,
         license_plate: r.license_plate,
         key_count: r.key_count ?? null,
+        gps_last_ping_at: r.gps_last_ping_at ?? null,
         vin: r.vin,
         status: r.status,
         archived_at: r.archived_at ?? null,
@@ -310,5 +329,6 @@ export const listVehicles = createServerFn({ method: "POST" })
       readinessCounts,
       readinessPartial,
       keysTrackerNotReady,
+      spareTrackers,
     };
   });
