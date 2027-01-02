@@ -33,7 +33,7 @@ import { VehiclePhotoViewer } from "./VehiclePhotos";
 import { AddVehicleDialog } from "./AddVehicleDialog";
 import { VehicleLifecycleDialog, type LifecycleMode } from "./VehicleLifecycleDialog";
 import { toast } from "sonner";
-import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Wrench, CheckCircle2, Gauge } from "lucide-react";
+import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, ChevronRight, ChevronDown, Wrench, CheckCircle2, Gauge, Download } from "lucide-react";
 import { KpiCard, type KpiCardTone } from "./KpiCard";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { VehicleListingActions } from "./VehicleListingActions";
@@ -47,6 +47,7 @@ import {
 import { displayVehicleWord } from "@/lib/display-normalize";
 import { vehiclesListModel, vehiclesListTitle } from "@/lib/vehicles-list-title";
 import { bodyTypeLabel } from "@/lib/vehicle-defaults";
+import { vehiclesCsv, vehiclesCsvFileName } from "@/lib/vehicles-export";
 import { EmptyState } from "./ui";
 import { adminUpcomingPill } from "@/lib/listing-availability";
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
@@ -562,6 +563,16 @@ function FleetVehicles({
   const rowNumber = (index: number) => vehicleRowNumber(result?.page ?? page, result?.pageSize ?? VEHICLE_LIST_PAGE_SIZE, index);
   const firstShown = rows.length === 0 ? 0 : rowNumber(0);
   const lastShown = rows.length === 0 ? 0 : rowNumber(rows.length - 1);
+  // Export CSV: exactly the rows on screen, in the order shown.
+  const exportCsv = () => {
+    const blob = new Blob([vehiclesCsv(sortedVehicles.rows, rowNumber)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = vehiclesCsvFileName();
+    link.click();
+    URL.revokeObjectURL(url);
+  };
   // Plan step 6 (Dolmar t985u): Earned this year (Owners), Utilization and Next on each card. Read only.
   const fetchCardStats = useServerFn(getVehicleCardStats);
   const cardIds = rows.map((v) => v.id);
@@ -758,6 +769,11 @@ function FleetVehicles({
           </div>
           {dueAllowed && (
             <button onClick={() => chooseView("due")} aria-pressed={view === "due"} className={`${VEHICLE_TOOLBAR.button} text-xs ${view === "due" ? "bg-[#F1F1F4] font-medium" : "text-muted-foreground"}`}><Wrench className="h-3.5 w-3.5" /> Maintenance Due</button>
+          )}
+          {view !== "due" && (
+            <button type="button" onClick={exportCsv} disabled={!sortedVehicles.rows.length} className={`${VEHICLE_TOOLBAR.button} disabled:opacity-40`} data-testid="vehicles-export-csv">
+              <Download className="h-3.5 w-3.5" /> Export CSV
+            </button>
           )}
           <button onClick={() => void navigate({ to: "/admin", search: { tab: "fleet_inbox" } as any })} className={VEHICLE_TOOLBAR.button} title="Import vehicles through Inbox">
             Import

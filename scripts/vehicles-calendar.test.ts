@@ -50,7 +50,8 @@ describe("helpers", () => {
   });
   test("server reads no renter details and writes nothing", () => {
     const fn = readFileSync(new URL("../src/lib/vehicles-calendar.functions.ts", import.meta.url), "utf8");
-    expect(fn).toContain('select("vehicle_id,status,start_date,end_date")');
+    expect(fn).toContain('select("vehicle_id,status,start_date,end_date,next_payment_due,weekly_rate,billing_cadence,pause_started_on,pause_resume_on")');
+    expect(fn).not.toMatch(/driver_id|drivers/);
     expect(fn).not.toMatch(/full_name|phone|email|\.(insert|update|upsert|delete)\(/);
     const ui = readFileSync(new URL("../src/components/admin/VehiclesCalendar.tsx", import.meta.url), "utf8");
     expect(ui).toContain("<VehicleCell");

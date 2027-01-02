@@ -3,7 +3,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { getVehiclesCalendar } from "@/lib/vehicles-calendar.functions";
-import { CALENDAR_KINDS, dayLabel } from "@/lib/vehicles-calendar";
+import { CALENDAR_KINDS, OPS_EVENT_TYPES, dayLabel, presentOpsTypes, type OpsEvent, type OpsEventType } from "@/lib/vehicles-calendar";
 import { formatEarningsDate } from "@/lib/earnings-hub";
 import { VehicleCell } from "./VehicleCell";
 
@@ -18,6 +18,7 @@ type CalVehicle = { id: string; year?: number | null; make?: string | null; mode
 export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[]; onOpen?: (id: string) => void }) {
   const load = useServerFn(getVehiclesCalendar);
   const [offset, setOffset] = useState(0);
+  const [hidden, setHidden] = useState<ReadonlySet<OpsEventType>>(() => new Set());
   const ids = vehicles.map((v) => v.id);
   const q = useQuery({
     queryKey: ["fleet-calendar", ids.join(","), offset],
@@ -28,12 +29,29 @@ export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[];
   const cal = q.data;
   const byId = new Map((cal?.rows ?? []).map((r) => [r.vehicleId, r]));
   const cols = cal?.days.length ?? 28;
+  // Ops Calendar: one-day markers, grouped by vehicle, minus the types switched off.
+  const events: OpsEvent[] = cal?.events ?? [];
+  const types = presentOpsTypes(events);
+  const eventsByVehicle = new Map<string, OpsEvent[]>();
+  for (const e of events) {
+    if (hidden.has(e.type)) continue;
+    const list = eventsByVehicle.get(e.vehicleId) ?? [];
+    list.push(e);
+    eventsByVehicle.set(e.vehicleId, list);
+  }
+  const toggle = (t: OpsEventType) =>
+    setHidden((h) => {
+      const next = new Set(h);
+      if (next.has(t)) next.delete(t);
+      else next.add(t);
+      return next;
+    });
   return (
     <section className="mt-3 rounded-xl border border-border bg-white p-4" data-testid="fleet-calendar" aria-label="Fleet Calendar">
       <div className="mb-3 flex flex-wrap items-center gap-3">
         <div className="text-[15px] font-semibold">Fleet Calendar</div>
         <div className="text-[12.5px] text-muted-foreground">{cal ? `${formatEarningsDate(cal.days[0]!)} – ${formatEarningsDate(cal.days[cal.days.length - 1]!)}` : "Loading"}</div>
-        <div className="ml-auto flex items-center gap-3">
+        <div className="ml-auto flex flex-wrap items-center gap-3">
           {CALENDAR_KINDS.map((k) => (
             <span key={k.id} className="inline-flex items-center gap-1.5 text-[12px] text-muted-foreground"><span className="h-2.5 w-2.5 rounded-[3px]" style={{ background: k.color }} />{k.label}</span>
           ))}
@@ -44,6 +62,21 @@ export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[];
           </div>
         </div>
       </div>
+      {types.length ? (
+        <div className="mb-3 flex flex-wrap items-center gap-2" data-testid="ops-calendar-filters" role="group" aria-label="Event Filters">
+          {OPS_EVENT_TYPES.filter((t) => types.includes(t.id)).map((t) => {
+            const on = !hidden.has(t.id);
+            return (
+              <button key={t.id} type="button" aria-pressed={on} onClick={() => toggle(t.id)} data-testid={`ops-chip-${t.id}`}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 py-1 text-[12px] font-medium transition-colors ${on ? "bg-white text-foreground" : "border-border bg-[#F4F4F6] text-muted-foreground"}`}
+                style={on ? { borderColor: t.color } : undefined}>
+                <span className="h-2 w-2 rounded-full" style={{ background: on ? t.color : "#C7C7CC" }} />
+                {t.label}
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
       {q.isError ? <p className="text-sm text-[#D03020]">Could Not Load The Calendar.</p> : null}
       <div className="overflow-x-auto">
         <div className="min-w-[920px]">
@@ -63,7 +96,8 @@ export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[];
                     thumbnailPath={v.thumbnailPath ?? null}
                   />
                 </div>
-                <div className="relative h-6" style={{ gridColumn: `2 / span ${cols}` }}>
+                <div className="min-w-0" style={{ gridColumn: `2 / span ${cols}` }}>
+                <div className="relative h-6">
                   {cal ? <div className="absolute inset-y-0 w-px bg-[#D03020]/40" style={{ left: `${((cal.days.indexOf(cal.today) + 0.5) / cols) * 100}%`, display: cal.days.includes(cal.today) ? undefined : "none" }} /> : null}
                   {(row?.segments ?? []).map((s) => {
                     const k = CALENDAR_KINDS.find((x) => x.id === s.kind)!;
@@ -74,6 +108,22 @@ export function VehiclesCalendar({ vehicles, onOpen }: { vehicles: CalVehicle[];
                       </div>
                     );
                   })}
+                </div>
+                {types.length ? (
+                  <div className="grid h-3.5 items-center" style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))` }} data-testid="ops-calendar-lane">
+                    {Array.from({ length: cols }, (_, i) => {
+                      const here = (eventsByVehicle.get(v.id) ?? []).filter((e) => e.day === i);
+                      return (
+                        <div key={i} className="flex items-center justify-center gap-[2px]">
+                          {here.map((e) => {
+                            const t = OPS_EVENT_TYPES.find((x) => x.id === e.type)!;
+                            return <span key={e.type} title={`${e.title} ${formatEarningsDate(cal!.days[i]!)}`} aria-label={`${e.title} ${formatEarningsDate(cal!.days[i]!)}`} data-testid={`ops-event-${e.type}`} className="h-[7px] w-[7px] shrink-0 rounded-full" style={{ background: t.color }} />;
+                          })}
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : null}
                 </div>
               </div>
             );
