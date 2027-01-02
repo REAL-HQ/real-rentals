@@ -1,6 +1,6 @@
 import { AdminToolbar, TOOLBAR, TopSearchChip } from "./AdminToolbar";
 import { rowOpenProps, rowHref } from "@/lib/row-click";
-import { useCallback, useEffect, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { SortableColumnHeader } from "./SortableColumnHeader";
 import { useTableSort } from "@/lib/use-table-sort";
 import { useQuery, keepPreviousData } from "@tanstack/react-query";
@@ -39,7 +39,7 @@ import { Plus, Trash2, Car, Copy, List, LayoutGrid, CalendarDays, ChevronLeft, C
 import { KpiCard, type KpiCardTone } from "./KpiCard";
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { VehicleListingActions } from "./VehicleListingActions";
-import { restoreVehicle, updateVehicleSection } from "@/lib/vehicles.functions";
+import { restoreVehicle, updateVehicleSection, setVehicleAvailability } from "@/lib/vehicles.functions";
 import {
   VEHICLE_STATUS_MENU_OPTIONS,
   vehicleStatusMenuChoice,
@@ -57,6 +57,8 @@ import { EmptyState } from "./ui";
 import { adminUpcomingPill, easternTodayIso } from "@/lib/listing-availability";
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { fmtDateWeekday } from "@/lib/date-format";
+import { AvailableDateEditor } from "./AvailableDateEditor";
+
 import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { MaintenanceDue } from "./MaintenanceDue";
 import { MAINTENANCE_DUE_ENABLED } from "@/lib/maintenance-due";
@@ -245,45 +247,8 @@ function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
           ) : statusMenu(pill)}
         </span>
       </PopoverAnchor>
-      <AvailableFromEditor v={v} save={dates} onDone={() => setEditing(false)} />
+      <AvailableDateEditor id={v.id} availableFrom={v.available_from} save={{ onSave: (day) => dates.onSave(v, day), busy: dates.busy }} onDone={() => setEditing(false)} />
     </Popover>
-  );
-}
-
-/** Pill date editor: Available From date, Save, and Clear. Same save as the editor. */
-function AvailableFromEditor({ v, save, onDone }: { v: VehicleListRow; save: AvailableFromChange; onDone: () => void }) {
-  const current = typeof v.available_from === "string" ? v.available_from.slice(0, 10) : "";
-  const [day, setDay] = useState(current);
-  const [error, setError] = useState<string | null>(null);
-  useEffect(() => { setDay(current); setError(null); }, [current]);
-  const run = async (next: string | null) => {
-    setError(null);
-    const r = await save.onSave(v, next);
-    if (r.ok) onDone();
-    else setError(r.error);
-  };
-  return (
-    <PopoverContent align="start" className="w-64 bg-white p-3 text-foreground" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()} data-testid="available-from-editor">
-      <label htmlFor={`af-${v.id}`} className="mb-1 block text-xs font-medium text-muted-foreground">Available From</label>
-      <input
-        id={`af-${v.id}`}
-        type="date"
-        value={day}
-        min={easternTodayIso()}
-        onChange={(e) => setDay(e.target.value)}
-        aria-invalid={error ? true : undefined}
-        className={`h-9 w-full rounded-md border bg-white px-2 text-sm ${error ? "border-[#DC2626]" : "border-border"}`}
-      />
-      {error ? <p role="alert" className="mt-1.5 text-[11px] font-medium text-[#DC2626]">{error}</p> : null}
-      <div className="mt-3 flex items-center justify-between gap-2">
-        <button type="button" disabled={save.busy || !current} onClick={() => void run(null)} className="h-8 rounded-md border border-[#D6D6DB] bg-white px-3 text-[12px] font-medium text-[#111114] hover:bg-[#FAFAFB] disabled:opacity-50">
-          Clear
-        </button>
-        <button type="button" disabled={save.busy || !day || day === current} onClick={() => void run(day)} className="h-8 rounded-md bg-[#D03020] px-3 text-[12px] font-semibold text-white hover:bg-[#B52818] disabled:opacity-50">
-          {save.busy ? "Saving…" : "Save"}
-        </button>
-      </div>
-    </PopoverContent>
   );
 }
 
@@ -296,6 +261,7 @@ function AvailableFromEditor({ v, save, onDone }: { v: VehicleListRow; save: Ava
 type StatusChange = { onPick: (next: string) => void; busy?: boolean };
 type AvailableFromChange = { onSave: (v: VehicleListRow, next: string | null) => Promise<{ ok: true } | { ok: false; error: string }>; busy?: boolean };
 function StatusPillMenu({ v, menu, status, name, children, onAvailableFrom }: { v: VehicleListRow; menu: ListingMenu; status: StatusChange; name: string; children: ReactNode; onAvailableFrom?: () => void }) {
+  const openDatesOnClose = useRef(false);
   const current = vehicleStatusMenuCurrent(v);
   const restore = vehicleStatusMenuRestore(v);
   return (
@@ -307,12 +273,34 @@ function StatusPillMenu({ v, menu, status, name, children, onAvailableFrom }: { 
             <ChevronDown className="h-3 w-3 text-muted-foreground" aria-hidden />
           </button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="start" collisionPadding={8} className="bg-white text-foreground" onClick={(e) => e.stopPropagation()} data-testid="vehicle-status-menu">
+        <DropdownMenuContent
+            align="start"
+            collisionPadding={8}
+            className="bg-white text-foreground"
+            onClick={(e) => e.stopPropagation()}
+            onCloseAutoFocus={(e) => {
+              // Opening the Available date box: don't pull focus back to the pill,
+              // which the date box reads as focus leaving it and closes itself.
+              if (openDatesOnClose.current) {
+                e.preventDefault();
+                openDatesOnClose.current = false;
+                // The menu has finished closing and restoring focus, so the
+                // date box can open and keep focus.
+                onAvailableFrom?.();
+              }
+            }}
+            data-testid="vehicle-status-menu"
+          >
           {VEHICLE_STATUS_MENU_OPTIONS.map((o) => (
             <DropdownMenuCheckboxItem
               key={o.value}
               checked={o.value === current}
               onSelect={() => {
+                // One "Available": opens the date box (today by default, or a later date).
+                if (o.value === "available" && onAvailableFrom) {
+                  openDatesOnClose.current = true;
+                  return;
+                }
                 const choice = vehicleStatusMenuChoice(current, o.value);
                 if (choice.kind === "archive") menu.onUnlist();
                 else if (choice.kind === "save") status.onPick(choice.status);
@@ -327,13 +315,6 @@ function StatusPillMenu({ v, menu, status, name, children, onAvailableFrom }: { 
             <>
               <DropdownMenuSeparator />
               <DropdownMenuItem onSelect={() => menu.onRelist()} className="whitespace-nowrap pl-8 text-[13px]">{restore}</DropdownMenuItem>
-            </>
-          ) : null}
-          {onAvailableFrom ? (
-            <>
-              <DropdownMenuSeparator />
-              {/* Opens after the menu closes so focus lands in the date editor. */}
-              <DropdownMenuItem onSelect={() => setTimeout(onAvailableFrom, 0)} className="whitespace-nowrap pl-8 text-[13px]" data-testid="available-from-menu-item">Available From</DropdownMenuItem>
             </>
           ) : null}
         </DropdownMenuContent>
@@ -590,6 +571,7 @@ function FleetVehicles({
   const relistVehicle = useServerFn(restoreVehicle);
   const [relistingId, setRelistingId] = useState<string | null>(null);
   const saveStatus = useServerFn(updateVehicleSection);
+  const saveAvailability = useServerFn(setVehicleAvailability);
   const [statusSavingId, setStatusSavingId] = useState<string | null>(null);
   // Same server save as the editor's Status select (identity section, status
   // only), so the same rules refuse the same changes with the same message.
@@ -611,20 +593,22 @@ function FleetVehicles({
       setStatusSavingId(null);
     }
   }
-  // Available From from the pill or the status menu: the editor's save path
-  // (identity section, available_from only), so the same rules and the same
-  // audit entry apply. The whole team (Coordinator and up) may edit it.
+  // The single Available choice, from the status menu, the dated pill, or a
+  // Coordinator's pill. `next` is the picked day, or null to clear the date.
+  // The server decides: today makes the car Available now and clears the
+  // date (Reserved stays Reserved), a later day keeps the status and sets it.
   async function saveAvailableFrom(v: VehicleListRow, next: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
-    if (!canEditAvailableFrom) return { ok: false, error: "Only the team can change Available From." };
+    if (!canEditAvailableFrom) return { ok: false, error: "Only the team can change availability." };
     setStatusSavingId(v.id);
     try {
-      const result = await saveStatus({ data: { id: v.id, section: "identity", values: { available_from: next }, intended: ["available_from"] } });
-      if (!result.ok) return { ok: false, error: result.error ?? "Could not change Available From." };
-      toast.success(next ? `Available From Set To ${fmtDateWeekday(next)}` : "Available From Cleared");
+      const result = await saveAvailability({ data: { id: v.id, day: next } });
+      if (!result.ok) return { ok: false, error: result.error ?? "Could not change availability." };
+      const today = easternTodayIso();
+      toast.success(next && next > today ? `Available: ${fmtDateWeekday(next)}` : next ? "Available" : "Date Cleared");
       load();
       return { ok: true };
     } catch (e: unknown) {
-      return { ok: false, error: e instanceof Error ? e.message : "Could not change Available From." };
+      return { ok: false, error: e instanceof Error ? e.message : "Could not change availability." };
     } finally {
       setStatusSavingId(null);
     }

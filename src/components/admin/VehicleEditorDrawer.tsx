@@ -21,6 +21,7 @@ import {
   Check,
   CircleAlert,
   Building2,
+  ChevronDown,
 } from "lucide-react";
 import {
   updateVehicleSections,
@@ -31,7 +32,12 @@ import {
 import { getVehicleFinance, saveVehicleFinance } from "@/lib/vehicle-finance.functions";
 import { readStoredExperience } from "@/lib/experience";
 import { checkVin, normalizeVin } from "@/lib/vin";
-import { Text, Area, NumberField, DateInput, Choice } from "./VehicleProfileFields";
+import { Text, Area, NumberField, DateInput, Choice, Field } from "./VehicleProfileFields";
+import { AvailableDateEditor } from "./AvailableDateEditor";
+import { Popover, PopoverTrigger } from "@/components/ui/popover";
+import { planAvailableChoice } from "@/lib/available-choice";
+import { easternTodayIso } from "@/lib/listing-availability";
+import { fmtDateWeekday } from "@/lib/date-format";
 import { MicroLabel } from "./ui";
 import { fmtDateTime } from "@/lib/date-format";
 import { usStateOptions } from "@/lib/us-states";
@@ -478,10 +484,14 @@ export function VehicleEditorDrawer({
                 options={VEHICLE_STATUSES.map((s) => ({ value: s.value, label: s.label }))}
                 hint="Taking a car out of the fleet is refused while a rental is active."
               />
-              <DateInput
-                label="Available From"
-                value={day("available_from")}
-                onChange={(x) => set("identity", "available_from", x)}
+              <AvailableField
+                id={String(v.id)}
+                status={str("status")}
+                availableFrom={day("available_from")}
+                onApply={(status, from) => {
+                  if (status !== null) set("identity", "status", status);
+                  set("identity", "available_from", from);
+                }}
               />
               <NumberField
                 label="Odometer"
@@ -1171,5 +1181,46 @@ function TagList({
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * Profile editor: the same single Available choice as the Vehicles list.
+ * The button shows "Available" or "Available: Tue, Jan 5" and opens the shared
+ * date box. Changes go into the drawer's unsaved edits and save with it.
+ */
+function AvailableField({ id, status, availableFrom, onApply }: { id: string; status: string; availableFrom: string; onApply: (status: string | null, from: string | null) => void }) {
+  const [open, setOpen] = useState(false);
+  const today = easternTodayIso();
+  const label = availableFrom && availableFrom > today ? `Available: ${fmtDateWeekday(availableFrom)}` : "Available";
+  return (
+    <Field label="Available">
+      <Popover open={open} onOpenChange={setOpen}>
+        <PopoverTrigger asChild>
+          <button
+            type="button"
+            aria-expanded={open}
+            className="flex h-9 w-full items-center justify-between rounded-md border border-border bg-white px-2 text-left text-sm"
+            data-testid="profile-available-button"
+          >
+            <span className="whitespace-nowrap">{label}</span>
+            <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" aria-hidden />
+          </button>
+        </PopoverTrigger>
+        <AvailableDateEditor
+          id={`profile-${id}`}
+          availableFrom={availableFrom || null}
+          save={{
+            onSave: async (next) => {
+              const plan = planAvailableChoice({ status, available_from: availableFrom || null }, next, easternTodayIso());
+              if (!plan.ok) return { ok: false, error: plan.error };
+              onApply(plan.values.status ?? null, plan.values.available_from);
+              return { ok: true };
+            },
+          }}
+          onDone={() => setOpen(false)}
+        />
+      </Popover>
+    </Field>
   );
 }
