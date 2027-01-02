@@ -972,6 +972,8 @@ export const VEHICLE_SECTIONS = {
     "fuel_type",
     "description",
     "status",
+    // Dated availability for the public listing ("Available: Tue, Jan 5").
+    "available_from",
     "partner_id",
     "current_odometer",
     "internal_notes",
@@ -1102,6 +1104,7 @@ const FIELD_LABEL: Record<string, string> = {
   license_plate: "plate",
   plate_state: "plate state",
   plate_expires_on: "plate expiry",
+  available_from: "Available From",
   registration_number: "registration number",
   registration_state: "registration state",
   registration_expires_on: "registration expiry",
@@ -1263,6 +1266,12 @@ async function applySection(
         if (!Number.isFinite(n))
           return { ok: false, error: `${FIELD_LABEL[key] ?? key} must be a number.`, field: key };
         v = n;
+      }
+      if (key === "available_from" && v !== null && v !== undefined) {
+        const { dateOnly } = await import("@/lib/date-format");
+        const day = typeof v === "string" ? dateOnly(v.slice(0, 10)) : null;
+        if (!day) return { ok: false, error: "Available From must be a date.", field: key };
+        v = day;
       }
       if (key === "management_fee_pct" && v !== null && v !== undefined) {
         const { parseFeePct } = await import("@/lib/partner-fee");

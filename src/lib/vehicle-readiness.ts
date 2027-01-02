@@ -106,7 +106,7 @@ export function notReadyMessage(dbMessage: string): string | null {
   const m = /vehicle_not_rental_ready:([a-z_,]+)/.exec(dbMessage);
   if (!m) return null;
   const parts = m[1].split(",").filter(Boolean).map((k) => LABELS[k] ?? k);
-  return `Not rental ready yet — add ${parts.join(" and ")} first.`;
+  return `Not rental ready yet. Add ${parts.join(" and ")} first.`;
 }
 
 // ============================================================ Vehicle Readiness checklist (Phase A)

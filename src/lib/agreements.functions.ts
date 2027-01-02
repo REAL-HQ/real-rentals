@@ -370,6 +370,18 @@ async function buildMergeData(
       ? await swapVehicleForAgreement(admin, applicationId, vehicleId, swap)
       : await rentalVehicleForAgreement(admin, applicationId, vehicleId)
     : ((app.vehicle_id as string | null) ?? null);
+  if (startDate && namedVehicleId) {
+    // A start before the car's available_from is refused on preview and send.
+    const { availableFromStartRefusal } = await import("@/lib/available-from.server");
+    const refusal = await availableFromStartRefusal(admin, namedVehicleId, String(startDate).slice(0, 10));
+    if (refusal) {
+      blockers.push({
+        field: "contract_start_date",
+        label: "Start Date On Or After Available From",
+        why: `The agreement would start ${fmtContractDate(String(startDate).slice(0, 10))}, before the car's ${refusal}.`,
+      });
+    }
+  }
   if (namedVehicleId) {
     const { data: v } = await admin
       .from("vehicles")
@@ -1122,6 +1134,10 @@ async function finishPreview(admin: any, prep: Awaited<ReturnType<typeof prepare
       blockers,
       notes: prep.notes ?? [],
       vehicleId: namedVehicle ? prep.namedVehicleId : ((app.vehicle_id as string | null) ?? null),
+      availableFrom: await (async () => {
+        const { availableFromForVehicle } = await import("@/lib/available-from.server");
+        return availableFromForVehicle(admin, namedVehicle ? prep.namedVehicleId : ((app.vehicle_id as string | null) ?? null));
+      })(),
       email: (app.email as string | null) ?? null,
       name: (app.full_name as string | null) ?? null,
       generatedAt: new Date().toISOString(),

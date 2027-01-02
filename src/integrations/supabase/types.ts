@@ -18321,6 +18321,7 @@ export type Database = {
       }
       vehicles: {
         Row: {
+          available_from: string | null
           archive_reason: string | null
           archived_at: string | null
           badges: string[] | null
@@ -18400,6 +18401,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          available_from?: string | null
           archive_reason?: string | null
           archived_at?: string | null
           badges?: string[] | null
@@ -18478,6 +18480,7 @@ export type Database = {
           year: number
         }
         Update: {
+          available_from?: string | null
           archive_reason?: string | null
           archived_at?: string | null
           badges?: string[] | null
@@ -18842,6 +18845,7 @@ export type Database = {
       }
       vehicles_public: {
         Row: {
+          available_from: string | null
           badges: string[] | null
           body_type: string | null
           color: string | null
@@ -18864,6 +18868,7 @@ export type Database = {
         }
         ComputedFields: never
         Insert: {
+          available_from?: string | null
           badges?: string[] | null
           body_type?: string | null
           color?: string | null
@@ -18885,6 +18890,7 @@ export type Database = {
           year?: number | null
         }
         Update: {
+          available_from?: string | null
           badges?: string[] | null
           body_type?: string | null
           color?: string | null

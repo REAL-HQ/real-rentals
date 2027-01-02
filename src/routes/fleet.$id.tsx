@@ -14,6 +14,11 @@ import { VehicleSpecGrid, fuelKind } from "@/components/site/VehicleSpecGrid";
 import { PUBLIC_AVAILABILITY_ENABLED, publicAvailability } from "@/lib/public-availability";
 import { isPublicHiddenVehicleStatus } from "@/lib/fleet-summary";
 import { ORG_ID, weeklyOffer } from "@/lib/public-seo";
+import {
+  listingBadgeLabel,
+  schemaAvailability,
+  upcomingBadgeLabel,
+} from "@/lib/listing-availability";
 
 const INCLUDED = [
   { lead: "No Deposit.", rest: "" },
@@ -103,9 +108,13 @@ export const Route = createFileRoute("/fleet/$id")({
                   // when the back office says that unit is actually available.
                   // A rented, down, or retired vehicle advertises its price
                   // and no availability at all rather than a false one.
-                  ...(v.status === "available"
-                    ? { availability: "https://schema.org/InStock" }
-                    : {}),
+                  // An upcoming car (available_from still ahead, Eastern time)
+                  // is PreOrder with the day it becomes available, never InStock.
+                  ...(v && schemaAvailability(v)
+                    ? schemaAvailability(v)!
+                    : v.status === "available"
+                      ? { availability: "https://schema.org/InStock" }
+                      : {}),
                   url,
                   seller: { "@id": ORG_ID },
                 },
@@ -223,6 +232,7 @@ function VehicleDetail() {
               bodyType={v.body_type}
               vehicleId={v.id}
               status={v.status}
+              vehicle={v}
             />
             <Link
               to="/apply"
@@ -297,6 +307,7 @@ function ListingGallery({
   bodyType,
   vehicleId,
   status,
+  vehicle,
 }: {
   photos: string[];
   fallback: string;
@@ -304,8 +315,14 @@ function ListingGallery({
   bodyType: string | null;
   vehicleId: string | null;
   status: string | null;
+  vehicle?: Tables<"vehicles_public"> | null;
 }) {
   const [index, setIndex] = useState(0);
+  // While available_from is ahead (Eastern time) the Status pill is the dated
+  // badge. From that day on the car's normal status shows again.
+  const upcoming = vehicle ? upcomingBadgeLabel(vehicle) : null;
+  const statusLabel = upcoming ?? (vehicle && listingBadgeLabel(vehicle)) ?? (status ? publicOverlayStatusLabel(status) : "");
+  const statusClass = upcoming ? publicOverlayStatusClass("coming_soon") : publicOverlayStatusClass(status);
   const [failed, setFailed] = useState(false);
   const touchX = useRef<number | null>(null);
   const count = photos.length;
@@ -367,9 +384,10 @@ function ListingGallery({
         <div className="absolute left-3 top-3 z-10">
           <span
             data-vehicle-status={status.trim().toLowerCase().replace(/\s+/g, "_") || "unknown"}
-            className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] ${publicOverlayStatusClass(status)}`}
+            data-availability={upcoming ? "upcoming" : undefined}
+            className={`inline-flex shrink-0 items-center whitespace-nowrap rounded-full border px-2 py-0.5 text-[11px] ${statusClass}`}
           >
-            {publicOverlayStatusLabel(status)}
+            {statusLabel}
           </span>
         </div>
       ) : null}
