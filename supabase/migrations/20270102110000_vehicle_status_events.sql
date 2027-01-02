@@ -5,6 +5,10 @@
 -- 15 rows); rental start/end, swaps, the Available-date flip and FLEET changes
 -- do not. A trigger on vehicles.status catches every path.
 --
+-- The trigger is AFTER, only inserts into the new table, and swallows its own
+-- errors (EXCEPTION WHEN OTHERS -> WARNING), so it can never block or fail a
+-- status update, including the available_from auto-flip cron.
+--
 -- Additive: a new table, a trigger that only inserts into it, and one seed row
 -- per car with its status now (so a car already in Maintenance starts counting
 -- from today, not from an unknown start). No existing row is changed.
@@ -28,16 +32,26 @@ SECURITY DEFINER
 SET search_path = public
 AS $$
 BEGIN
-  IF TG_OP = 'INSERT' THEN
-    INSERT INTO public.vehicle_status_events (vehicle_id, from_status, to_status, source)
-    VALUES (NEW.id, NULL, COALESCE(NEW.status, 'unknown'), 'insert');
-  ELSIF NEW.status IS DISTINCT FROM OLD.status THEN
-    INSERT INTO public.vehicle_status_events (vehicle_id, from_status, to_status, source)
-    VALUES (NEW.id, OLD.status, COALESCE(NEW.status, 'unknown'), 'trigger');
-  END IF;
+  -- Never blocks or fails a vehicles write (status change, available_from
+  -- auto-flip in the automations cron, rental start/end, swaps): any error
+  -- here is swallowed as a warning and the update goes through unlogged.
+  BEGIN
+    IF TG_OP = 'INSERT' THEN
+      INSERT INTO public.vehicle_status_events (vehicle_id, from_status, to_status, source)
+      VALUES (NEW.id, NULL, COALESCE(NEW.status::text, 'unknown'), 'insert');
+    ELSIF NEW.status IS DISTINCT FROM OLD.status THEN
+      INSERT INTO public.vehicle_status_events (vehicle_id, from_status, to_status, source)
+      VALUES (NEW.id, OLD.status::text, COALESCE(NEW.status::text, 'unknown'), 'trigger');
+    END IF;
+  EXCEPTION WHEN OTHERS THEN
+    RAISE WARNING 'log_vehicle_status_event skipped for vehicle %: %', NEW.id, SQLERRM;
+  END;
   RETURN NEW;
 END;
 $$;
+
+REVOKE ALL ON public.vehicle_status_events FROM PUBLIC, anon, authenticated;
+GRANT ALL ON public.vehicle_status_events TO service_role;
 
 DROP TRIGGER IF EXISTS vehicles_status_event ON public.vehicles;
 CREATE TRIGGER vehicles_status_event
@@ -45,6 +59,6 @@ AFTER INSERT OR UPDATE OF status ON public.vehicles
 FOR EACH ROW EXECUTE FUNCTION public.log_vehicle_status_event();
 
 INSERT INTO public.vehicle_status_events (vehicle_id, from_status, to_status, source)
-SELECT v.id, NULL, COALESCE(v.status, 'unknown'), 'seed'
+SELECT v.id, NULL, COALESCE(v.status::text, 'unknown'), 'seed'
 FROM public.vehicles v
 WHERE NOT EXISTS (SELECT 1 FROM public.vehicle_status_events e WHERE e.vehicle_id = v.id);

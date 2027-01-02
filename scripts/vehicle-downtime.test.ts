@@ -54,6 +54,9 @@ describe("wiring", () => {
   test("migration is additive: new table, insert-only trigger, seed", () => {
     const sql = fs.readFileSync("supabase/migrations/20270102110000_vehicle_status_events.sql", "utf8");
     expect(sql).toContain("CREATE TABLE IF NOT EXISTS public.vehicle_status_events");
+    // The trigger can never block or fail a status update (available_from auto-flip cron included).
+    expect(sql).toContain("EXCEPTION WHEN OTHERS THEN");
+    expect(sql).toContain("AFTER INSERT OR UPDATE OF status ON public.vehicles");
     expect(sql).toContain("AFTER INSERT OR UPDATE OF status ON public.vehicles");
     expect(sql.replace(/^--.*$/gm, "")).not.toMatch(/^\s*(UPDATE|DELETE FROM|DROP TABLE)\b/im);
   });
