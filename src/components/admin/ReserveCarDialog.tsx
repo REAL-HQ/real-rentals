@@ -204,7 +204,7 @@ export function ReserveCarDialog({
             </Field>
           ) : null}
           <Field label="Vehicle">
-            <VehicleCombobox vehicles={vehicles} value={vehicleId} onChange={pickVehicle} allowNone={false} />
+            <VehicleCombobox vehicles={vehicles} value={vehicleId} onChange={pickVehicle} allowNone={false} wrapSelected />
           </Field>
           {visibleSlots.length ? (
             <Field label={`Open Pickup Slots${fieldRep ? ` (Field Rep: ${fieldRep})` : ""}`}>
