@@ -39,7 +39,8 @@ import {
   UserPlus,
   FileSignature,
   type LucideIcon,
- HandCoins,
+  HandCoins,
+  ListTodo,
 } from "lucide-react";
 import { tierAllows, type StaffTier } from "@/lib/roles";
 import { ACCOUNTING_TAB, ACCOUNTING_TITLE, isLegacyAccountingTab, isLegacyPaymentsTab } from "@/lib/accounting-nav";
@@ -79,6 +80,8 @@ export function navGroupLabel(group: string): string {
 
 export const TABS: readonly TabDef[] = [
   { id: "overview", label: "Overview", icon: LayoutDashboard, minTier: "coordinator", group: "HOME", description: "Pipeline, Fleet And Revenue At A Glance" },
+  // Team Tasks (Jan 2 2027): team to-dos with an optional vehicle, rental or renter. Team only.
+  { id: "tasks", label: "Tasks", icon: ListTodo, minTier: "coordinator", group: "HOME", description: "Team To-Dos" },
   { id: "drivers", label: "Drivers", icon: Users, minTier: "coordinator", group: "PEOPLE", description: "Manage Applicants, Active Renters And Driver Lifecycle" },
   // Internal Do Not Contact list (public.dnc_list), a tab inside the Drivers workspace (no rail entry of its own).
   // Any staff tier reads and adds; Manager+ removes (server-checked).

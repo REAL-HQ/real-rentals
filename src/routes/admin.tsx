@@ -147,6 +147,7 @@ const ApplicantFunnelPanel = lazyNamed(() => import("@/components/admin/Applican
 const TodaysOps = lazyNamed(() => import("@/components/admin/TodaysOps").then((m) => m.TodaysOps));
 const DepositLedgerPanel = lazyNamed(() => import("@/components/admin/DepositLedgerPanel").then((m) => m.DepositLedgerPanel));
 const VehicleTurnaround = lazyNamed(() => import("@/components/admin/VehicleTurnaround").then((m) => m.VehicleTurnaround));
+const TeamTasksPanel = lazyNamed(() => import("@/components/admin/TeamTasksPanel").then((m) => m.TeamTasksPanel));
 const RenewalsDue = lazyNamed(() => import("@/components/admin/RenewalsDue").then((m) => m.RenewalsDue));
 const FleetAvailability = lazyNamed(() => import("@/components/admin/FleetAvailability").then((m) => m.FleetAvailability));
 const RenewalsPanel = lazyNamed(() => import("@/components/admin/RenewalsPanel").then((m) => m.RenewalsPanel));
@@ -1265,6 +1266,7 @@ function Admin() {
             {TODAYS_OPS_ENABLED && tab === "todays_ops" && <TodaysOps />}
             {VEHICLE_TURNAROUND_ENABLED && tab === "vehicle_turnaround" && <VehicleTurnaround />}
             {RENEWALS_DUE_ENABLED && tab === "renewals_due" && <RenewalsDue />}
+            {tab === "tasks" && <TeamTasksPanel />}
             {tab === "drivers" && (
               <DriversPanel initialOpenId={urlRecordId ?? undefined} isOwner={tier === "owner"} isManager={tierAllows(tier, "manager")} canManageWaitlist={tierAllows(tier, "manager")} canViewOnboarding={tierAllows(tier, "manager")} canIssueCardLink={tierAllows(tier, "manager")} urlFilter={urlFilter ?? undefined} />
             )}

@@ -1,4 +1,5 @@
 import { LinkedVehicleCell } from "./VehicleCell";
+import { ProfileTasksNotes } from "./ProfileTasksNotes";
 import { InsuranceReminderBanner } from "./InsuranceReminderBanner";
 import { enumDisplayLabel, formatStatusLabel } from "@/lib/ui-display-labels";
 import { isForSaleVehicleStatus } from "@/lib/fleet-summary";
@@ -3259,6 +3260,7 @@ function DriverDetail({
 
         <div className="px-4 sm:px-8 py-6">
               <TabsContent value="overview" className="mt-0 space-y-5">
+                <ProfileTasksNotes applicationId={driver.id} />
                 <DmvLicenseCheckCard applicationId={driver.id} licenseState={driver.license_state ?? null} />
                 {APPLICATION_QUICK_REVIEW_ENABLED && isManager && isPendingReviewStatus(driver.status) ? (
                   <ApplicationQuickReview
