@@ -209,7 +209,7 @@ function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
     ? <VehicleStatusBadge status={v.status} variant={upcoming.variant} label={upcoming.label} data-availability="upcoming" />
     : <VehicleStatusBadge status={v.on_rent ? "on_rent" : v.status} label={availabilityLabel(v)} />;
   if (!menu) return pill;
-  // Available From: Manager and Owner (canManageListing), never on a car that is
+  // Available From: the whole team (Coordinator, Manager, Owner), never on a car that is
   // rented, unlisted, retired, sold or archived.
   const dates = menu.availableFrom && !v.on_rent && !retired && !archived && !["sold", "archived", "retired", "rented"].includes(String(v.status ?? "").toLowerCase())
     ? menu.availableFrom
@@ -222,7 +222,7 @@ function Availability({ v, menu }: { v: VehicleListRow; menu?: ListingMenu }) {
     <Popover open={editing} onOpenChange={setEditing}>
       <PopoverAnchor asChild>
         <span className="inline-flex items-center gap-0.5" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
-          {upcoming ? (
+          {upcoming || !menu.status ? (
             <>
               <PopoverTrigger asChild>
                 <button type="button" aria-label="Change Available From" data-testid="available-from-pill" className="inline-flex rounded-full focus-visible:outline-2 focus-visible:outline-ring">
@@ -436,6 +436,8 @@ type VehiclesPanelProps = {
   canSeeMaintenanceDue?: boolean;
   /** Archive and restore are Manager and Admin. Coordinators see why the button is unavailable. */
   canManageListing?: boolean;
+  /** Set or clear Available From from the pill: Coordinator and up. */
+  canEditAvailableFrom?: boolean;
   /** Whole-table vehicle count for the page title, including archived and retired. */
   onFleetTotal?: (total: number | null) => void;
 };
@@ -456,6 +458,7 @@ function FleetVehicles({
   listState = {},
   canSeeMaintenanceDue = false,
   canManageListing = false,
+  canEditAvailableFrom = canManageListing,
   onFleetTotal,
   reminders = {},
   remindersFailed = false,
@@ -598,9 +601,9 @@ function FleetVehicles({
   }
   // Available From from the pill or the status menu: the editor's save path
   // (identity section, available_from only), so the same rules and the same
-  // audit entry apply. Manager and Owner only, like the editor.
+  // audit entry apply. The whole team (Coordinator and up) may edit it.
   async function saveAvailableFrom(v: VehicleListRow, next: string | null): Promise<{ ok: true } | { ok: false; error: string }> {
-    if (!canManageListing) return { ok: false, error: "A Manager or Admin can change Available From." };
+    if (!canEditAvailableFrom) return { ok: false, error: "Only the team can change Available From." };
     setStatusSavingId(v.id);
     try {
       const result = await saveStatus({ data: { id: v.id, section: "identity", values: { available_from: next }, intended: ["available_from"] } });
@@ -609,7 +612,7 @@ function FleetVehicles({
       load();
       return { ok: true };
     } catch (e: unknown) {
-      return { ok: false, error: e instanceof Error ? e.message : "A Manager or Admin can change Available From." };
+      return { ok: false, error: e instanceof Error ? e.message : "Could not change Available From." };
     } finally {
       setStatusSavingId(null);
     }
@@ -620,6 +623,11 @@ function FleetVehicles({
           status: { onPick: (next) => void changeStatus(v, next), busy: statusSavingId === v.id },
           availableFrom: { onSave: saveAvailableFrom, busy: statusSavingId === v.id } }
       : undefined;
+  // Coordinators get the Available From editor on the pill, nothing else.
+  const availabilityMenu = (v: VehicleListRow): ListingMenu | undefined =>
+    listingMenu(v) ?? (canEditAvailableFrom
+      ? { onUnlist: () => {}, onRelist: () => {}, availableFrom: { onSave: saveAvailableFrom, busy: statusSavingId === v.id } }
+      : undefined);
   async function relist(v: VehicleListRow) {
     if (!canManageListing || relistingId) return;
     setRelistingId(v.id);
@@ -730,7 +738,7 @@ function FleetVehicles({
                   ))}
                 </dl>
               ) : null}
-              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={listingMenu(v)} />{renewalBadges[v.id] ? <RenewalVehicleBadge badge={renewalBadges[v.id]} /> : null}</div>
+              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={availabilityMenu(v)} />{renewalBadges[v.id] ? <RenewalVehicleBadge badge={renewalBadges[v.id]} /> : null}</div>
               <KeysTrackerPills v={v} className="mt-1.5" />
               {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
               <div className="mt-3 flex items-center justify-end gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
@@ -1014,7 +1022,7 @@ function FleetVehicles({
                   <td className="px-3 py-2 align-middle whitespace-nowrap">{displayVehicleWord(v.color ?? "") || <span className="text-muted-foreground">Not Set</span>}</td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap">{v.body_type ? bodyTypeLabel(v.body_type) : <span className="text-muted-foreground">—</span>}</td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /></td>
-                  <td className="px-3 py-2 align-middle whitespace-nowrap"><Availability v={v} menu={listingMenu(v)} /></td>
+                  <td className="px-3 py-2 align-middle whitespace-nowrap"><Availability v={v} menu={availabilityMenu(v)} /></td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap" data-keys-tracker-cell><KeysTrackerPills v={v} /></td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap"><Rate v={v} /></td>
                   <td className="px-2 py-2 align-middle whitespace-nowrap text-right" onClick={(e) => e.stopPropagation()}>

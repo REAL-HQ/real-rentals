@@ -9,6 +9,7 @@ import {
   heldStatusForRental,
   isFutureAssignable,
   isFutureDated,
+  isAvailableFromOnlyEdit,
 } from "../src/lib/future-assign";
 import { earliestAssignedStart, futureAssignRefusal, heldVehicleIds } from "../src/lib/future-assign.server";
 import { canAssign } from "../src/lib/available-cars";
@@ -198,7 +199,21 @@ describe("every assignment entry point is wired", () => {
     expect(panel).toContain('intended: ["available_from"]');
     const vf = src("src/lib/vehicles.functions.ts");
     expect(vf).toContain("earliestAssignedStart(supabaseAdmin, data.id)");
-    // The editor save is Manager+ (team and admin), not Owner only.
-    expect(vf).toMatch(/updateVehicleSection[\s\S]{0,1200}requireManager/);
+    // Available From alone is Coordinator+ (the whole team); anything else is Manager+.
+    expect(vf).toMatch(/updateVehicleSection[\s\S]{0,1600}isAvailableFromOnlyEdit\(data\.section, data\.values\)\s*\?\s*await requireStaff\(context\.userId\)\s*:\s*await requireManager\(context\.userId\)/);
+    expect(panel).toContain("const availabilityMenu = ");
+    expect(panel).toContain("<Availability v={v} menu={availabilityMenu(v)} />");
+    expect(src("src/routes/admin.tsx")).toContain('canEditAvailableFrom={tierAllows(tier, "coordinator")}');
+  });
+});
+
+describe("who can edit Available From", () => {
+  test("only an Available From-only identity save is open to Coordinators", () => {
+    expect(isAvailableFromOnlyEdit("identity", { available_from: "2027-01-05" })).toBe(true);
+    expect(isAvailableFromOnlyEdit("identity", { available_from: null })).toBe(true);
+    expect(isAvailableFromOnlyEdit("identity", { available_from: "2027-01-05", status: "available" })).toBe(false);
+    expect(isAvailableFromOnlyEdit("identity", { status: "available" })).toBe(false);
+    expect(isAvailableFromOnlyEdit("insurance", { available_from: "2027-01-05" })).toBe(false);
+    expect(isAvailableFromOnlyEdit("identity", {})).toBe(false);
   });
 });

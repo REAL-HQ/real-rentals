@@ -3,6 +3,7 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 import { requireStaff, requireManager, type Actor } from "@/lib/roles.server";
+import { isAvailableFromOnlyEdit } from "@/lib/future-assign";
 import { logAudit, diffFields } from "@/lib/audit";
 import { checkVin, normalizeVin } from "@/lib/vin";
 import { notReadyMessage, hasValidRate } from "@/lib/vehicle-readiness";
@@ -1577,7 +1578,12 @@ export const updateVehicleSection = createServerFn({ method: "POST" })
       .parse(d),
   )
   .handler(async ({ data, context }): Promise<SectionResult> => {
-    const actor = await requireManager(context.userId);
+    // The whole team (Coordinator+) may set or clear Available From; every
+    // other field, including Available From mixed with anything else, stays
+    // Manager+. Same applySection path, so the same audit entry is written.
+    const actor = isAvailableFromOnlyEdit(data.section, data.values)
+      ? await requireStaff(context.userId)
+      : await requireManager(context.userId);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     return applySection(supabaseAdmin, actor, {
       id: data.id,

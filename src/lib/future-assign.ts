@@ -115,3 +115,12 @@ export function availableFromEditRefusal(next: string | null | undefined, assign
 export function heldStatusForRental(rentalStatus: string | null | undefined): "reserved" | "pending_reservation" {
   return key(rentalStatus) === "pending_reservation" ? "pending_reservation" : "reserved";
 }
+
+/**
+ * A save that only sets or clears Available From. Coordinators (the whole
+ * team) may make this edit; every other vehicle field stays Manager+.
+ */
+export function isAvailableFromOnlyEdit(section: string, values: Record<string, unknown>): boolean {
+  const keys = Object.keys(values);
+  return section === "identity" && keys.length === 1 && keys[0] === "available_from";
+}
