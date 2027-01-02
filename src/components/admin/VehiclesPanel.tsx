@@ -53,6 +53,7 @@ import { VehicleStatusBadge } from "@/components/VehicleStatusBadge";
 import { MaintenanceDue } from "./MaintenanceDue";
 import { MAINTENANCE_DUE_ENABLED } from "@/lib/maintenance-due";
 import { MaintenanceLogBadge, MaintenanceLogBadgeSource } from "./MaintenanceLog";
+import { RenewalVehicleBadge, useRenewalBadges } from "./RenewalBadge";
 import type { LogAttention } from "@/lib/maintenance-log";
 import {
   Select,
@@ -405,6 +406,7 @@ function FleetVehicles({
   }, []);
   const requestedView = listState.view ?? storedView ?? "list";
   const dueAllowed = MAINTENANCE_DUE_ENABLED && canSeeMaintenanceDue;
+  const renewalBadges = useRenewalBadges(canSeeMaintenanceDue);
   const view = requestedView === "due" && !dueAllowed ? "list" : requestedView;
 
   const listSearch = useCallback(
@@ -621,7 +623,7 @@ function FleetVehicles({
                   ))}
                 </dl>
               ) : null}
-              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={listingMenu(v)} />{trackerInstalled(v) ? null : <span className="rounded-full bg-[#F0F0F2] px-2 py-0.5 text-[11px] font-medium text-[#55555E]">No GPS</span>}</div>
+              <div data-vehicle-status-row className="mt-2 flex items-center gap-1.5 whitespace-nowrap"><ReadinessPill v={v} menu={listingMenu(v)} /><Availability v={v} menu={listingMenu(v)} />{trackerInstalled(v) ? null : <span className="rounded-full bg-[#F0F0F2] px-2 py-0.5 text-[11px] font-medium text-[#55555E]">No GPS</span>}{renewalBadges[v.id] ? <RenewalVehicleBadge badge={renewalBadges[v.id]} /> : null}</div>
               {view !== "list" && v.swap_notice ? <div className="mt-1.5"><SwapNotice v={v} /></div> : null}
               <div className="mt-3 flex items-center justify-end gap-2 max-lg:flex-wrap" onClick={(e) => e.stopPropagation()}>
                 <VehicleListingActions
@@ -874,6 +876,7 @@ function FleetVehicles({
                         />
                       </div>
                       {reminders[v.id] ? <MaintenanceLogBadge state={reminders[v.id]} /> : null}
+                      {renewalBadges[v.id] ? <RenewalVehicleBadge badge={renewalBadges[v.id]} /> : null}
                     </div>
                   </td>
                   <td className="px-3 py-2 align-middle whitespace-nowrap tabular-nums" data-vehicle-year>{v.year ?? <span className="text-muted-foreground">—</span>}</td>

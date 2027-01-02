@@ -38,7 +38,7 @@ ok(ids(visibleCreateActions("manager")).length === 6 && ids(visibleCreateActions
 ok(visibleTabs("coordinator").some((t) => t.id === "fleet_inbox" && t.group === "FLEET"), "Inbox under FLEET for Coordinator+");
 ok(navOwner("vendors") === "partners" && navOwner("charges") === "accounting" && navOwner("payments") === "accounting" && navOwner("inspections") === "maintenance", "Child tabs highlight their workspace");
 const rail = (t: any) => railEntries(t).map((e) => e.label).join(",");
-ok(rail("owner") === "Overview,Drivers,Bookings,Vehicles,Inbox,Service,Earnings,Owners,Documents", "Owner rail matches target: " + rail("owner"));
+ok(rail("owner") === "Overview,Drivers,Bookings,Vehicles,Inbox,Renewals,Service,Earnings,Owners,Documents", "Owner rail matches target: " + rail("owner"));
 ok(!railEntries("owner").some((e) => e.id === "payments" || e.label === "Payments"), "Owner rail has no standalone Payments");
 ok(railEntries("owner").some((e) => e.id === "bookings" && e.label === "Bookings"), "Bookings stays top-level");
 ok(rail("coordinator") === "Overview,Drivers,Bookings,Vehicles,Inbox,Service,Owners", "Coordinator rail: " + rail("coordinator"));
